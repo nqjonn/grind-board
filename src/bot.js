@@ -45,6 +45,13 @@ const LOSS_LINES = ["Red day, but rules > results 🛡️", "Took the L the righ
 const BE_LINES = ["Scratched it. Capital protected 🛡️", "Flat, but the plan was followed 📏", "No damage done. Patience pays ⏳", "Break-even is a skill too 🧠"];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
+// "P&L: +$598" (or the text they typed, like "+2R", if it isn't a dollar amount).
+function pnlLine(pnl, result) {
+  if (!pnl) return "";
+  const n = S.parsePnl(pnl, result);
+  if (n == null) return `P&L: ${pnl}`;
+  return `P&L: ${n < 0 ? "-" : "+"}$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+}
 // Post a win or loss to the right channel.
 export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
   const u = S.data().users[uid];
@@ -58,10 +65,11 @@ export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
   const e = new EmbedBuilder()
     .setColor(R.color)
     .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
-    .setTitle(`${R.emoji} ${R.label.toUpperCase()}${title ? ` · ${title}` : ""}${pnl ? `  ${pnl}` : ""}`)
+    .setTitle(`${R.emoji} ${R.label.toUpperCase()}${title ? ` · ${title}` : ""}`)
     .setDescription(
+      (pnlLine(pnl, result) ? `## ${pnlLine(pnl, result)}\n` : "") +
       `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : pick(BE_LINES)}` +
-      `\n\nRules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
+      `\n\n${(c?.total || u.rules.length) ? `Rules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  ` : ""}🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
   const msg = { embeds: [e], allowedMentions: { users: [] } };
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
   if (DASH) msg.components = [row(dashRow())];

@@ -246,6 +246,11 @@ app.post("/api/card-vid", (req, res) => {
   u.cardVid = file; S.save();
   res.json({ url: "uploads/" + file });
 });
+app.post("/api/card-bg/remove", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (req.body.kind === "video") u.cardVid = null; else u.cardBg = null;
+  S.save(); res.json({ ok: true });
+});
 app.post("/api/card-media", (req, res) => {
   const u = auth(req, res); if (!u) return;
   const m = /^data:(video\/(mp4|webm)|image\/png)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");
