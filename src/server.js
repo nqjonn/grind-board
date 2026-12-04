@@ -28,7 +28,7 @@ function cookies(req) {
 function setSession(res, key) {
   res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(key)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 180}${DASH.startsWith("https") ? "; Secure" : ""}`);
 }
-const meOf = (req) => S.byKey(req.headers["x-gb-key"] || cookies(req)[COOKIE] || req.body?.key || req.query?.key);
+const meOf = (req) => S.byKey(req.headers["x-gb-key"]) || S.byKey(cookies(req)[COOKIE]) || S.byKey(req.body?.key || req.query?.key);
 function auth(req, res) {
   const u = meOf(req);
   if (!u) res.status(401).json({ error: "Log in with Discord first." });
@@ -68,7 +68,7 @@ app.get("/auth/callback", async (req, res) => {
     const u = S.user(du.id, name, avatar);
     u.joined = true; S.save();
     setSession(res, u.key);
-    res.redirect("/?welcome=1");
+    res.redirect("/?welcome=1#k=" + encodeURIComponent(u.key)); // the page keeps it so phones stay logged in
   } catch (e) {
     console.error(e);
     res.redirect("/?login=failed");
@@ -199,6 +199,13 @@ app.post("/api/proof", (req, res) => {
   S.feed(u.id, "posted proof 📸");
   res.json({ proof: S.proofOut(p) });
   postProofFromWeb(u.id, file, p.caption).catch(console.error);
+});
+
+// Recap card images get a real link, so phones can press-and-hold to save them.
+app.post("/api/recap-image", (req, res) => {
+  const file = saveImage(req.body.image, "recap");
+  if (!file) return res.status(400).json({ error: "Couldn't save the image." });
+  res.json({ url: "/uploads/" + file });
 });
 
 app.post("/api/avatar", (req, res) => {
