@@ -6,7 +6,8 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --env-file=.env src/index.js"
+    "dev": "node --env-file=.env src/index.js",
+    "postinstall": "esbuild src/sdk-entry.js --bundle --format=esm --minify --platform=browser --outfile=public/discord-sdk.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -15,6 +16,7 @@
     "discord.js": "^14.16.3",
     "express": "^4.21.1",
     "node-cron": "^3.0.3",
-    "@discord/embedded-app-sdk": ">=1.4.0"
+    "@discord/embedded-app-sdk": ">=1.4.0",
+    "esbuild": "^0.24.0"
   }
 }
