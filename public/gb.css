@@ -170,3 +170,22 @@
 .gb-qsb small{display:block;font-size:13px;font-weight:600;opacity:.7;margin-top:2px}
 .gb-qsb .ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-size:24px;background:#232327;flex:none}
 .gb-qsb.g{background:#2ee88a;color:#00210f;border-color:#2ee88a}.gb-qsb.g .ic{background:rgba(0,0,0,.12)}
+
+/* ---------- long/short, R:R, accounts, edit ---------- */
+.gb-side{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0 0}
+.gb-side button{padding:10px 0;border-radius:12px;background:#18181b;border:1px solid #232327;color:#d4d4d8;font-weight:800;font-size:15px}
+.gb-side button.on.long{background:#0b2216;border-color:#2ee88a;color:#2ee88a}
+.gb-side button.on.short{background:#2a0b10;border-color:#ff4d5e;color:#ff4d5e}
+.gb-two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.gb-acc{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0;padding:10px 12px;border-radius:12px;background:#141416;border:1px solid #232327;font-weight:800;font-size:15px}
+.gb-acc small{display:block;font-weight:600;font-size:12px;color:#8b8b92}
+.gb-step{display:flex;align-items:center;gap:4px}
+.gb-step button{width:36px;height:36px;border-radius:10px;background:#232327;color:#fff;font-size:20px;font-weight:800;line-height:1}
+.gb-step b{min-width:34px;text-align:center;font:400 22px/1 Anton,Impact,sans-serif}
+.gb-sd{display:inline-block;padding:1px 6px;border-radius:6px;font:400 11px/1.4 Anton,Impact,sans-serif;letter-spacing:.04em;vertical-align:1px}
+.gb-sd.long{background:#0f2e1d;color:#2ee88a}.gb-sd.short{background:#2e0d11;color:#ff4d5e}
+.gb-rr{display:inline-block;padding:1px 6px;border-radius:6px;background:#27272a;color:#d4d4d8;font:400 12px/1.3 Anton,Impact,sans-serif;vertical-align:1px}
+.gb-edt{display:flex;flex-direction:column;gap:0}.gb-edt>.gb-in{margin-bottom:8px}.gb-edt .gb-btn{margin-top:10px}
+.fin-tr{display:inline-flex;align-items:center;gap:8px}
+.fin-ed{width:30px;height:30px;border-radius:9px;background:#232327;font-size:14px}
+.gb-ac{display:inline-block;padding:1px 7px;border-radius:6px;background:#1e1b4b;color:#c7d2fe;font:700 11px/1.5 Outfit,system-ui,sans-serif;vertical-align:1px}

@@ -59,7 +59,7 @@
     return `<span class="gb-bdg${labels ? " lab" : ""}">${b.map((k) => `<i title="${GB.BADGES[k][0]}: ${GB.BADGES[k][1]}">${GB.badgeIcon(k)}${labels ? `<em>${GB.BADGES[k][0]}</em>` : ""}</i>`).join("")}</span>`;
   };
   GB.MOODS = { calm: ["😎", "Calm"], neutral: ["😐", "Neutral"], nervous: ["😬", "Nervous"], tilted: ["😤", "Tilted"] };
-  GB.gradeTag = (t) => (t.grade ? ` <span class="gb-gt g${t.grade}">${t.grade}</span>` : "") + (t.mood && GB.MOODS[t.mood] ? ` <span title="${GB.MOODS[t.mood][1]}">${GB.MOODS[t.mood][0]}</span>` : "");
+  GB.gradeTag = (t) => (t.accounts > 1 ? ` <span class="gb-ac" title="${t.accounts} accounts">${t.accounts} accts</span>` : "") + (t.side ? ` <span class="gb-sd ${t.side}">${t.side === "long" ? "LONG" : "SHORT"}</span>` : "") + (t.rr ? ` <span class="gb-rr">${esc(t.rr)}</span>` : "") + (t.grade ? ` <span class="gb-gt g${t.grade}">${t.grade}</span>` : "") + (t.mood && GB.MOODS[t.mood] ? ` <span title="${GB.MOODS[t.mood][1]}">${GB.MOODS[t.mood][0]}</span>` : "");
   // What the grades and moods say, once there's enough to go on.
   GB.patterns = (trades) => {
     const g = trades.filter((t) => t.grade && (t.result === "win" || t.result === "loss"));
@@ -183,16 +183,63 @@
     render(S); clearTimeout(saveT); saving(1);
     saveT = setTimeout(async () => { if (GB.demo) return saving(0); try { const r = await api("rules", { rules: me.rules }); me.today.done = r.done; saving(0); render(S); } catch (e) { saving(2); GB.toast(e.message, true); } }, 500);
   }
-  GB.logTrade = async (result, title, pnl, img, grade, mood) => {
+  GB.logTrade = async (result, title, pnl, img, grade, mood, extra = {}) => {
     const me = GB.me();
     const num = (() => { const s = String(pnl || "").replace(/,/g, ""); if (/\dR\b/i.test(s) && !s.includes("$")) return null; const m = s.match(/([+-])?\s*\$?\s*(\d+(?:\.\d+)?)\s*(k)?/i); if (!m) return null; let v = parseFloat(m[2]) * (m[3] ? 1000 : 1); if (m[1] === "-" || (result === "loss" && m[1] !== "+")) v = -Math.abs(v); return v; })();
-    let t = { id: "t" + Date.now(), day: S.round.day, result, title, pnl, pnlNum: num, at: Date.now(), grade: grade || null, mood: mood || null };
-    if (!GB.demo) { const r = await api("trade", { result, title, pnl, image: img || undefined, grade: grade || undefined, mood: mood || undefined }); t = r.trade; t.day = S.round.day; if (r.proof) S.proofs.unshift(r.proof); }
+    const acc = Math.max(1, extra.accounts || 1); me.accounts = acc;
+    let t = { id: "t" + Date.now(), day: S.round.day, result, title, pnl, pnlOne: num, accounts: acc, pnlNum: num == null ? null : num * (me.pnlShow === "one" ? 1 : acc), at: Date.now(), grade: grade || null, mood: mood || null, side: extra.side || null, rr: extra.rr || null };
+    if (!GB.demo) { const r = await api("trade", { result, title, pnl, image: img || undefined, grade: grade || undefined, mood: mood || undefined, side: extra.side || undefined, rr: extra.rr || undefined, accounts: acc }); t = r.trade; t.day = S.round.day; if (r.proof) S.proofs.unshift(r.proof); }
     else if (img) S.proofs.unshift({ id: "u" + Date.now(), userId: me.id, caption: title + (pnl ? " " + pnl : ""), url: img, at: Date.now() });
     me.trades.push(t); const r = (me.record ||= { w: 0, l: 0, be: 0 }); result === "win" ? r.w++ : result === "loss" ? r.l++ : r.be++;
     Object.assign(me.today, { result, title, pnl });
     S.feed.unshift({ userId: me.id, text: `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${title}${pnl ? " " + pnl : ""}`, at: Date.now() });
     render(S);
+  };
+  // Edit a trade you logged. Saving takes the old Discord post down and sends a fresh one.
+  GB.editTrade = (id) => {
+    const me = GB.me(), t = me && me.trades.find((x) => String(x.id) === String(id)); if (!t) return;
+    const d = { result: t.result, title: t.title || "", pnl: t.pnl || "", rr: t.rr || "", side: t.side, grade: t.grade, mood: t.mood, accounts: t.accounts || 1 };
+    let img = null, removeImg = false;
+    const shot = () => (img || (!removeImg && t.img));
+    const draw = () => {
+      modal(`<h3 class="gb-h">Edit trade</h3><p class="gb-mut gb-sm">Saving replaces the post in Discord with the updated one.</p>
+        <div class="gb-edt">
+        <input class="gb-in" id="etTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title)}">
+        <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-e="res" data-v="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
+        <div class="gb-side" role="group" aria-label="Long or short">${[["long", "📈 Long"], ["short", "📉 Short"]].map(([k, l]) => `<button class="${d.side === k ? "on " + k : ""}" data-e="side" data-v="${k}" aria-pressed="${d.side === k}">${l}</button>`).join("")}</div>
+        <div class="gb-two"><input class="gb-in" id="etPnl" maxlength="20" placeholder="P&L, like +450" value="${esc(d.pnl)}"><input class="gb-in" id="etRr" maxlength="12" placeholder="R:R, like 2R or 1:3" value="${esc(d.rr)}"></div>
+        <div class="gb-acc"><span>Accounts <small>copy trading? it multiplies your P&L</small></span><div class="gb-step"><button data-e="accm" aria-label="Fewer accounts">−</button><b>${d.accounts}</b><button data-e="accp" aria-label="More accounts">+</button></div></div>
+        <div class="gb-gm"><span class="gb-mut gb-sm">Grade it</span><div class="gb-grade" role="group" aria-label="Trade grade">${"ABCDF".split("").map((g) => `<button class="${d.grade === g ? "on g" + g : ""}" data-e="grade" data-v="${g}" aria-pressed="${d.grade === g}">${g}</button>`).join("")}</div></div>
+        <div class="gb-gm"><span class="gb-mut gb-sm">How did you feel?</span><div class="gb-mood" role="group" aria-label="Mood">${Object.entries(GB.MOODS).map(([k, [e, l]]) => `<button class="${d.mood === k ? "on" : ""}" data-e="mood" data-v="${k}" aria-pressed="${d.mood === k}"><span>${e}</span>${l}</button>`).join("")}</div></div>
+        <label class="gb-attach"><input type="file" accept="image/*" id="etImg" hidden>${shot() ? `<img src="${esc(shot())}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" id="etClr" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
+        <p class="gb-err" id="etErr"></p>
+        <button class="gb-btn gb-wide" id="etSave">Save and repost</button></div>`);
+      const box = document.querySelector(".gb-edt");
+      const keep = () => { d.title = box.querySelector("#etTitle").value; d.pnl = box.querySelector("#etPnl").value; d.rr = box.querySelector("#etRr").value; };
+      box.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { keep(); const k = b.dataset.e, v = b.dataset.v;
+        if (k === "accm" || k === "accp") { d.accounts = Math.max(1, Math.min(50, d.accounts + (k === "accp" ? 1 : -1))); return draw(); } d[k] = k === "res" ? v : d[k] === v ? null : v; if (k === "res") d.result = v; draw(); }));
+      box.querySelector("#etImg").onchange = async (e) => { const f = e.target.files[0]; if (!f || !f.type.startsWith("image/")) return; keep(); img = await GB.shrink(f, 1400); removeImg = false; draw(); };
+      const clr = box.querySelector("#etClr"); clr && (clr.onclick = (e) => { e.preventDefault(); keep(); img = null; removeImg = true; draw(); });
+      box.querySelector("#etSave").onclick = async () => {
+        keep(); const err = box.querySelector("#etErr"), b = box.querySelector("#etSave");
+        if (!d.title.trim()) return (err.textContent = "Add a short title, like NQ long.");
+        b.disabled = true; b.textContent = "Saving…";
+        try {
+          const body = { id: t.id, result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim(), side: d.side || "", grade: d.grade || "", mood: d.mood || "", accounts: d.accounts, image: img || undefined, removeImage: removeImg || undefined };
+          if (!GB.demo) {
+            const r = await api("trade/edit", body); Object.assign(t, r.trade, { day: t.day, img: r.trade.img ? "uploads/" + r.trade.img : null });
+            if (r.proof) { const i = S.proofs.findIndex((p) => p.id === r.proof.id); i >= 0 ? (S.proofs[i] = r.proof) : S.proofs.unshift(r.proof); }
+          } else {
+            const num = parseFloat(String(d.pnl).replace(/[^0-9.]/g, "")); const one = isNaN(num) ? null : d.result === "loss" ? -num : num;
+            Object.assign(t, { result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim() || null, side: d.side, grade: d.grade, mood: d.mood, accounts: d.accounts, pnlOne: one, pnlNum: one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts), img: shot() || null });
+          }
+          me.record = { w: me.trades.filter((x) => x.result === "win").length, l: me.trades.filter((x) => x.result === "loss").length, be: me.trades.filter((x) => x.result === "be").length };
+          if (t.day === S.round.day) Object.assign(me.today, { result: t.result, title: t.title, pnl: t.pnl });
+          closeModal(); render(S); drawer.refresh(); GB.toast("Trade updated. Reposted in Discord.");
+        } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Save and repost"; }
+      };
+    };
+    draw();
   };
   GB.deleteTrade = async (id) => {
     const me = GB.me(); const i = me.trades.findIndex((t) => t.id === id); if (i < 0) return;
@@ -263,16 +310,21 @@
         <section class="gb-sec" id="gbSecLog"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
           <input class="gb-in" id="gbTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title || "")}">
           <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-a="res" data-r="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
-          <input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 or -120 (optional)" value="${esc(d.pnl || "")}">
+          <div class="gb-side" role="group" aria-label="Long or short">${[["long", "📈 Long"], ["short", "📉 Short"]].map(([k, l]) => `<button class="${d.side === k ? "on " + k : ""}" data-a="side" data-v="${k}" aria-pressed="${d.side === k}">${l}</button>`).join("")}</div>
+          <div class="gb-two"><input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 (optional)" value="${esc(d.pnl || "")}"><input class="gb-in" id="gbRr" maxlength="12" placeholder="R:R, like 2R or 1:3" value="${esc(d.rr || "")}"></div>
+          <div class="gb-acc"><span>Accounts <small>copy trading? it multiplies your P&L</small></span><div class="gb-step"><button data-a="accm" aria-label="Fewer accounts">−</button><b>${d.accounts || me.accounts || 1}</b><button data-a="accp" aria-label="More accounts">+</button></div></div>
           <div class="gb-gm"><span class="gb-mut gb-sm">Grade it</span><div class="gb-grade" role="group" aria-label="Trade grade">${"ABCDF".split("").map((g) => `<button class="${d.grade === g ? "on g" + g : ""}" data-a="grade" data-g="${g}" aria-pressed="${d.grade === g}">${g}</button>`).join("")}</div></div>
           <div class="gb-gm"><span class="gb-mut gb-sm">How did you feel?</span><div class="gb-mood" role="group" aria-label="Mood">${Object.entries(GB.MOODS).map(([k, [e, l]]) => `<button class="${d.mood === k ? "on" : ""}" data-a="mood" data-m="${k}" aria-pressed="${d.mood === k}" title="${l}"><span>${e}</span>${l}</button>`).join("")}</div></div>
           <label class="gb-attach" id="gbTdrop"><input type="file" accept="image/*" id="gbTimg" hidden>${tradeImg ? `<img src="${tradeImg}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" data-a="clrimg" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
           <p class="gb-err" id="gbTerr"></p><button class="gb-btn gb-wide" data-a="log">Log trade</button>
-          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
+          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="edtrade" data-id="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
         </section>
         <section class="gb-sec"><div class="gb-row"><h4>My rules</h4><button class="gb-link" data-a="edit">${editing ? "Done" : "Edit"}</button></div>
           ${editing ? me.rules.map((r, k) => `<div class="gb-ed"><input class="gb-in" data-k="${k}" value="${esc(r)}" maxlength="70" aria-label="Rule ${k + 1}"><button data-a="delrule" data-k="${k}" aria-label="Delete rule">🗑</button></div>`).join("") : me.rules.map((r, k) => `<div class="gb-li">${k + 1}. ${esc(r)}</div>`).join("")}
           <div class="gb-ed"><input class="gb-in" id="gbNew" maxlength="70" placeholder="Add a rule, like Journal every trade"><button class="gb-btn" data-a="addrule">Add</button></div>
+        </section>
+        <section class="gb-sec"><h4>P&L shows</h4><p class="gb-mut gb-sm">For trades copied across more than one account.</p>
+          <div class="gb-seg" role="group" aria-label="P&L shows">${[["total", "All accounts added up"], ["one", "Just one account"]].map(([k, l]) => `<button class="gb-sg ${(me.pnlShow || "total") === k ? "on win" : ""}" data-a="pshow" data-v="${k}" aria-pressed="${(me.pnlShow || "total") === k}">${l}</button>`).join("")}</div>
         </section>
         <section class="gb-sec gb-grid2">
           <label class="gb-btn gb-ghost">🖼️ Profile photo<input type="file" accept="image/*" id="gbAv" hidden></label>
@@ -281,6 +333,7 @@
           <button class="gb-btn gb-ghost" data-a="logout">Log out</button>
         </section>`;
     }
+    function keepTyped(d) { const v = (id) => el.querySelector(id)?.value; if (v("#gbTitle") != null) { d.title = v("#gbTitle"); d.pnl = v("#gbPnl"); d.rr = v("#gbRr"); } }
     function refresh() {
       if (!open) return;
       const y = el.scrollTop; el.innerHTML = body(); el.scrollTop = y; bind();
@@ -292,17 +345,23 @@
         if (a === "close") return close();
         if (a === "demo") { S.me = "nqjonn"; store.set("gb_demo_me", "nqjonn"); render(S); return refresh(); }
         if (a === "tick") { await GB.toggleRule(+b.dataset.k); return refresh(); }
-        if (a === "res") { const d = draftGet(); d.result = b.dataset.r; draftSet(d); return refresh(); }
-        if (a === "grade") { const d = draftGet(); d.grade = d.grade === b.dataset.g ? null : b.dataset.g; draftSet(d); return refresh(); }
-        if (a === "mood") { const d = draftGet(); d.mood = d.mood === b.dataset.m ? null : b.dataset.m; draftSet(d); return refresh(); }
+        if (a === "res") { const d = draftGet(); keepTyped(d); d.result = b.dataset.r; draftSet(d); return refresh(); }
+        if (a === "pshow") { const v = b.dataset.v; if ((me.pnlShow || "total") === v) return; me.pnlShow = v;
+          me.trades.forEach((t) => { if (t.pnlOne != null) t.pnlNum = t.pnlOne * (v === "one" ? 1 : t.accounts || 1); });
+          render(S); refresh(); if (!GB.demo) { try { await api("settings", { pnlShow: v }); await load(); render(S); refresh(); } catch (e) { GB.toast(e.message, true); } } GB.toast(v === "one" ? "Showing one account's P&L." : "Showing all accounts added up."); return; }
+        if (a === "accm" || a === "accp") { const d = draftGet(); keepTyped(d); d.accounts = Math.max(1, Math.min(50, (d.accounts || me.accounts || 1) + (a === "accp" ? 1 : -1))); draftSet(d); return refresh(); }
+        if (a === "side") { const d = draftGet(); keepTyped(d); d.side = d.side === b.dataset.v ? null : b.dataset.v; draftSet(d); return refresh(); }
+        if (a === "grade") { const d = draftGet(); keepTyped(d); d.grade = d.grade === b.dataset.g ? null : b.dataset.g; draftSet(d); return refresh(); }
+        if (a === "mood") { const d = draftGet(); keepTyped(d); d.mood = d.mood === b.dataset.m ? null : b.dataset.m; draftSet(d); return refresh(); }
         if (a === "log") {
           const d = draftGet(), title = el.querySelector("#gbTitle").value.trim(), pnl = el.querySelector("#gbPnl").value.trim(), err = el.querySelector("#gbTerr");
           if (!title) return (err.textContent = "Add a short title, like NQ long.");
           if (!d.result) return (err.textContent = "Pick Win, Loss or Break-even.");
-          try { b.disabled = true; b.textContent = "Posting…"; await GB.logTrade(d.result, title, pnl, tradeImg, d.grade, d.mood); tradeImg = null; draftSet({}); GB.toast(d.result === "win" ? "Win logged 🟢 Posted to #wins" : d.result === "loss" ? "Loss logged 🔴 Posted to #losses" : "Logged ⚪"); if (d.result === "win") GB.confetti(90, ["#16c172", "#ffffff", "#ffb800"]); refresh(); } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Log trade"; }
+          try { b.disabled = true; b.textContent = "Posting…"; await GB.logTrade(d.result, title, pnl, tradeImg, d.grade, d.mood, { side: d.side, rr: el.querySelector("#gbRr").value.trim(), accounts: d.accounts || me.accounts || 1 }); tradeImg = null; draftSet({}); GB.toast(d.result === "win" ? "Win logged 🟢 Posted to #wins" : d.result === "loss" ? "Loss logged 🔴 Posted to #losses" : "Logged ⚪"); if (d.result === "win") GB.confetti(90, ["#16c172", "#ffffff", "#ffb800"]); refresh(); } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Log trade"; }
           return;
         }
         if (a === "clrimg") { tradeImg = null; return refresh(); }
+        if (a === "edtrade") return GB.editTrade(b.dataset.id);
         if (a === "deltrade") { try { await GB.deleteTrade(b.dataset.id); refresh(); } catch (e) { GB.toast(e.message, true); } return; }
         if (a === "edit") { editing = !editing; return refresh(); }
         if (a === "delrule") { const k = +b.dataset.k; me.rules.splice(k, 1); me.today.done = me.today.done.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); saveRules(me); return refresh(); }
@@ -385,12 +444,13 @@
     modal(`<div class="gb-drh" style="border:0">${GB.avatar(m, 64)}<div><h3 class="gb-h">${esc(m.name)}${GB.flame(m)}</h3><span class="gb-mut">${GB.streak(m)}-day streak · best ${GB.best(m)}</span>${GB.badgeRow(m, true)}</div></div>
       <div class="gb-grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 4px">${[["Rules", GB.avg(m) + "%"], ["P&L", GB.money(GB.pnl(m))], ["W–L", GB.rec(m).w + "–" + GB.rec(m).l], ["Win rate", GB.winRate(m) + "%"]].map(([l, v]) => `<div class="gb-tr" style="display:block"><span class="gb-mut gb-sm">${l}</span><b style="display:block;font-size:20px">${v}</b></div>`).join("")}</div>
       <section class="gb-sec"><h4>Rules today · ${m.today.done.length}/${m.rules.length}</h4>${m.rules.map((r, k) => `<div class="gb-rule ${m.today.done.includes(k) ? "y" : ""}" style="cursor:default"><span class="gb-ck">✓</span>${esc(r)}</div>`).join("")}</section>
-      ${tr.length ? `<section class="gb-sec"><h4>Recent trades</h4><div class="gb-trades">${tr.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)} <span class="gb-mut gb-sm">· day ${t.day}</span></span><b>${esc(t.pnl || "")}</b><button data-tcard="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button></div>`).join("")}</div></section>` : ""}
+      ${tr.length ? `<section class="gb-sec"><h4>Recent trades</h4><div class="gb-trades">${tr.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)} <span class="gb-mut gb-sm">· day ${t.day}</span></span><b>${esc(t.pnl || "")}</b><button data-tcard="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button>${GB.me() && GB.me().id === m.id ? `<button data-edtrade="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button>` : ""}</div>`).join("")}</div></section>` : ""}
       ${ps.length ? `<section class="gb-sec"><h4>Proof</h4><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${ps.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.caption)}" style="width:100%;border-radius:10px">`).join("")}</div></section>` : ""}
       <div class="gb-grid2" style="margin-top:16px"><button class="gb-btn" id="gbRcB">📱 Recap card</button><button class="gb-btn" id="gbPcB">💵 P&L card</button>${mine ? `<button class="gb-btn gb-ghost" id="gbEdB">Edit my profile</button>` : ""}</div>`);
     document.getElementById("gbRcB").onclick = () => GB.showRecap(m);
     document.getElementById("gbPcB").onclick = () => GB.showPnlCard(m);
     document.querySelectorAll("[data-tcard]").forEach((b) => (b.onclick = () => GB.showPnlCard(m, m.trades.find((t) => String(t.id) === b.dataset.tcard))));
+    document.querySelectorAll("[data-edtrade]").forEach((b) => (b.onclick = () => GB.editTrade(b.dataset.edtrade)));
     const e = document.getElementById("gbEdB"); e && (e.onclick = () => { closeModal(); drawer.open(); });
   };
   // ---------- P&L card (1080x1350): big glowing number, green when up, red when down ----------
