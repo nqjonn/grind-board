@@ -363,8 +363,13 @@ export async function postWelcome() {
   const ch = chs.find((c) => c && c.isTextBased?.() && /how-it-works/.test(c.name));
   if (!ch) throw new Error("No how-it-works channel found.");
   const files = [0, 1, 2, 3, 4, 5].map((i) => new AttachmentBuilder(fs.readFileSync(path.join(WELCOME_DIR, `grind-board-${i}.png`)), { name: `grind-board-${i}.png` }));
+  // Remove the bot's earlier welcome posts so it never doubles up.
+  try { const old = await ch.messages.fetch({ limit: 50 }); for (const m of old.values()) if (m.author.id === client.user.id) await m.delete().catch(() => {}); } catch {}
+  // One embed per slide shows each image full width (a plain gallery crops them).
+  const embeds = files.map((f) => new EmbedBuilder().setColor(0x16c172).setImage(`attachment://${f.name}`));
   const first = await ch.send({
     content: "# 🔥 Welcome to Grind Board\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇",
+    embeds,
     files,
   });
   const lines = [
