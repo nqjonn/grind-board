@@ -13,47 +13,17 @@
   const ease = (p) => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 4);
   const imgCache = {};
   const loadImg = (src) => src ? (imgCache[src] ||= new Promise((res) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; })) : Promise.resolve(null);
+  const vidCache = {};
+  const loadVid = (src) => src ? (vidCache[src] ||= new Promise((res) => { const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.crossOrigin = "anonymous"; v.preload = "auto"; let ok = false; const fin = (r) => { if (!ok) { ok = true; res(r); } }; v.oncanplay = () => fin(v); v.onerror = () => fin(null); setTimeout(() => fin(v.readyState >= 2 ? v : null), 8000); v.src = src; v.load(); })) : Promise.resolve(null);
+  const coverDraw = (x, el, w, h) => { const iw = el.videoWidth || el.width || el.displayWidth, ih = el.videoHeight || el.height || el.displayHeight; if (!iw || !ih) return; const sc = Math.max(w / iw, h / ih); x.drawImage(el, (w - iw * sc) / 2, (h - ih * sc) / 2, iw * sc, ih * sc); };
   const fontsReady = () => Promise.all(["400 200px Anton", "700 40px Outfit", "800 40px Outfit", "600 30px Outfit"].map((f) => document.fonts.load(f))).catch(() => {});
   const F = (w, s) => `${w} ${s}px Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
 
   // ---------- animated backgrounds (each loops every 4s) ----------
   // C = { col, rgb, up } ; t = seconds
   const mk = (n, seed, f) => { const r = seeded(seed); return Array.from({ length: n }, () => f(r)); };
-  const FX = {
-    candles: { name: "Candles", init: (C) => { const r = seeded(11); const N = 48; const f = (i) => 60 * Math.sin((TAU * i * 2) / N) + 22 * Math.sin((TAU * i * 5) / N) + (C.up ? 1 : -1) * 18 * Math.sin((TAU * i) / N); const cs = []; for (let i = 0; i < N; i++) { const o = f(i), c = f(i + 1) + (r() - 0.5) * 8; cs.push({ o, c, h: Math.max(o, c) + 3 + r() * 6, l: Math.min(o, c) - 3 - r() * 6 }); } const lo = Math.min(...cs.map((k) => k.l)), hi = Math.max(...cs.map((k) => k.h)); return { cs, lo, hi }; },
-      draw: (x, t, C, s) => { x.fillStyle = "#07090c"; x.fillRect(0, 0, W, H); x.strokeStyle = "rgba(255,255,255,.05)"; x.lineWidth = 2; for (let i = 0; i < W; i += 90) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); } for (let j = 0; j < H; j += 90) { x.beginPath(); x.moveTo(0, j); x.lineTo(W, j); x.stroke(); }
-        const cw = 45, N = s.cs.length, span = N * cw, off = (t / LOOP) * span; const y = (v) => 330 + (1 - (v - s.lo) / (s.hi - s.lo)) * 420;
-        for (let rep = 0; rep < 2; rep++) s.cs.forEach((k, i) => { const cx = i * cw - off + rep * span + cw / 2; if (cx < -cw || cx > W + cw) return; const g = k.c >= k.o; x.strokeStyle = x.fillStyle = g ? "rgba(46,232,138,.8)" : "rgba(255,77,94,.8)"; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, y(k.h)); x.lineTo(cx, y(k.l)); x.stroke(); x.fillRect(cx - cw * 0.32, y(Math.max(k.o, k.c)), cw * 0.64, Math.max(4, Math.abs(y(k.o) - y(k.c)))); }); } },
-    money: { name: "Money rain", init: () => ({ p: mk(46, 21, (r) => ({ x: r() * W, ph: r(), k: [1, 2][Math.floor(r() * 2)], s: 40 + r() * 70, rot: r() * TAU, rs: (r() - 0.5) * 2, a: 0.35 + r() * 0.6 })) }),
-      draw: (x, t, C, s) => { x.fillStyle = "#050806"; x.fillRect(0, 0, W, H); for (const q of s.p) { const y = ((q.ph + (t / LOOP) * q.k) % 1) * (H + 240) - 120; x.save(); x.translate(q.x, y); x.rotate(q.rot + Math.sin((t / LOOP) * TAU) * q.rs); x.globalAlpha = q.a; x.font = A(q.s); x.fillStyle = C.col; x.shadowColor = C.col; x.shadowBlur = 20; x.textAlign = "center"; x.fillText("$", 0, 0); x.restore(); } } },
-    embers: { name: "Embers", init: () => ({ p: mk(90, 31, (r) => ({ x: r() * W, ph: r(), k: [1, 2][Math.floor(r() * 2)], r: 2 + r() * 6, w: 10 + r() * 40, m: 1 + Math.floor(r() * 2) })) }),
-      draw: (x, t, C, s) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#030303"); g.addColorStop(1, `rgba(${C.rgb},.22)`); x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.fillStyle = g; x.fillRect(0, 0, W, H);
-        for (const q of s.p) { const pr = (q.ph + (t / LOOP) * q.k) % 1, y = H + 40 - pr * (H + 120), xx = q.x + Math.sin((t / LOOP) * TAU * q.m + q.ph * 9) * q.w; x.globalAlpha = Math.sin(pr * Math.PI) * 0.9; x.fillStyle = C.col; x.shadowColor = C.col; x.shadowBlur = 24; x.beginPath(); x.arc(xx, y, q.r, 0, TAU); x.fill(); } x.globalAlpha = 1; x.shadowBlur = 0; } },
-    matrix: { name: "Ticker rain", init: () => { const r = seeded(41); return { cols: Array.from({ length: 22 }, (_, i) => ({ x: 24 + i * 49, ph: r(), k: [1, 2][Math.floor(r() * 2)], ch: Array.from({ length: 16 }, () => "0123456789+-$.▲▼"[Math.floor(r() * 16)]) })) }; },
-      draw: (x, t, C, s) => { x.fillStyle = "#020403"; x.fillRect(0, 0, W, H); x.font = "700 34px Consolas, monospace"; x.textAlign = "center"; for (const c of s.cols) { const head = ((c.ph + (t / LOOP) * c.k) % 1) * (H + 700) - 100; c.ch.forEach((ch, j) => { const y = head - j * 44; if (y < -40 || y > H + 40) return; x.globalAlpha = j === 0 ? 1 : Math.max(0, 0.75 - j * 0.05); x.fillStyle = j === 0 ? "#fff" : C.col; x.fillText(ch, c.x, y); }); } x.globalAlpha = 1; } },
-    pulse: { name: "Pulse", init: () => ({}),
-      draw: (x, t, C) => { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); const ph = (t / LOOP) * TAU, cx = W / 2, cy = 470; const g = x.createRadialGradient(cx, cy, 0, cx, cy, 520 + 60 * Math.sin(ph * 2)); g.addColorStop(0, `rgba(${C.rgb},.55)`); g.addColorStop(1, `rgba(${C.rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, W, H);
-        for (let i = 0; i < 4; i++) { const p = ((t / LOOP) * 2 + i / 4) % 1; x.strokeStyle = `rgba(${C.rgb},${(1 - p) * 0.8})`; x.lineWidth = 6; x.beginPath(); x.arc(cx, cy, 60 + p * 760, 0, TAU); x.stroke(); } } },
-    synth: { name: "Neon grid", init: () => ({}),
-      draw: (x, t, C) => { const hz = 560; const sky = x.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "#030308"); sky.addColorStop(1, `rgba(${C.rgb},.35)`); x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.fillStyle = sky; x.fillRect(0, 0, W, hz);
-        x.save(); x.beginPath(); x.arc(W / 2, hz, 230, Math.PI, TAU); x.clip(); const sg = x.createLinearGradient(0, hz - 230, 0, hz); sg.addColorStop(0, "#fff"); sg.addColorStop(1, C.col); x.fillStyle = sg; x.fillRect(0, 0, W, hz); x.fillStyle = "#000"; for (let i = 0; i < 6; i++) x.fillRect(0, hz - 30 - i * 32, W, 6 + i * 1.5); x.restore();
-        x.strokeStyle = C.col; x.shadowColor = C.col; x.shadowBlur = 16; x.lineWidth = 3; for (let i = -12; i <= 12; i++) { x.beginPath(); x.moveTo(W / 2 + i * 18, hz); x.lineTo(W / 2 + i * 260, H); x.stroke(); }
-        for (let i = 0; i < 14; i++) { const p = ((i + (t / LOOP) * 2) % 14) / 14, y = hz + (H - hz) * p * p; x.globalAlpha = p; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); } x.globalAlpha = 1; x.shadowBlur = 0; } },
-    warp: { name: "Warp speed", init: () => ({ p: mk(220, 51, (r) => ({ a: r() * TAU, ph: r(), k: [1, 2][Math.floor(r() * 2)] })) }),
-      draw: (x, t, C, s) => { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); const cx = W / 2, cy = 480; x.lineCap = "round"; for (const q of s.p) { const z = (q.ph + (t / LOOP) * q.k) % 1, z0 = Math.max(0, z - 0.06); const r1 = z * z * 1100, r0 = z0 * z0 * 1100; x.strokeStyle = z > 0.7 ? "#fff" : C.col; x.globalAlpha = Math.min(1, z * 1.6); x.lineWidth = 1 + z * 6; x.beginPath(); x.moveTo(cx + Math.cos(q.a) * r0, cy + Math.sin(q.a) * r0); x.lineTo(cx + Math.cos(q.a) * r1, cy + Math.sin(q.a) * r1); x.stroke(); } x.globalAlpha = 1; } },
-    rays: { name: "Spotlight", init: () => ({}),
-      draw: (x, t, C) => { x.fillStyle = "#000"; x.fillRect(0, 0, W, H); const cx = W / 2, cy = 470, n = 16, rot = (t / LOOP) * (TAU / n) * 2; for (let i = 0; i < n; i++) { const a = rot + (i * TAU) / n; x.fillStyle = `rgba(${C.rgb},${i % 2 ? 0.05 : 0.16})`; x.beginPath(); x.moveTo(cx, cy); x.arc(cx, cy, 1600, a, a + TAU / n); x.closePath(); x.fill(); }
-        const g = x.createRadialGradient(cx, cy, 0, cx, cy, 420); g.addColorStop(0, `rgba(${C.rgb},.5)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); } },
-    waves: { name: "Flow", init: () => ({}),
-      draw: (x, t, C) => { x.fillStyle = "#020304"; x.fillRect(0, 0, W, H); const ph = (t / LOOP) * TAU; for (let i = 0; i < 14; i++) { x.strokeStyle = i % 3 === 0 ? "#fff" : C.col; x.globalAlpha = 0.15 + (i % 4) * 0.12; x.lineWidth = 3; x.beginPath(); for (let px = 0; px <= W; px += 12) { const y = 140 + i * 48 + Math.sin(px / 140 + ph + i * 0.5) * 50 + Math.sin(px / 60 - ph * 2) * 12; px ? x.lineTo(px, y) : x.moveTo(px, y); } x.stroke(); } x.globalAlpha = 1; } },
-    confetti: { name: "Confetti", init: (C) => ({ p: mk(120, 61, (r) => ({ x: r() * W, ph: r(), k: [1, 2][Math.floor(r() * 2)], w: 12 + r() * 16, h: 20 + r() * 22, rot: r() * TAU, spin: (r() < 0.5 ? -1 : 1) * (1 + Math.floor(r() * 2)), c: C.up ? ["#2ee88a", "#ffffff", "#ffd54a", "#16c172"][Math.floor(r() * 4)] : ["#ff4d5e", "#ffffff", "#8b8b92", "#f0414d"][Math.floor(r() * 4)] })) }),
-      draw: (x, t, C, s) => { x.fillStyle = "#040404"; x.fillRect(0, 0, W, H); for (const q of s.p) { const y = ((q.ph + (t / LOOP) * q.k) % 1) * (H + 200) - 100, a = q.rot + (t / LOOP) * TAU * q.spin; x.save(); x.translate(q.x + Math.sin(a) * 30, y); x.rotate(a); x.scale(1, Math.cos(a * 1.5)); x.fillStyle = q.c; x.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); x.restore(); } } },
-    aurora: { name: "Aurora", init: () => ({}),
-      draw: (x, t, C) => { x.fillStyle = "#020205"; x.fillRect(0, 0, W, H); const ph = (t / LOOP) * TAU; const blobs = [[C.rgb, 0.55, 0], ["90,120,255", 0.35, 2], ["255,255,255", 0.12, 4], [C.rgb, 0.4, 3]]; blobs.forEach(([rgb, a, o], i) => { const cx = W / 2 + Math.cos(ph + o) * 300, cy = 420 + Math.sin(ph * (i % 2 ? 1 : 2) + o) * 200; const g = x.createRadialGradient(cx, cy, 0, cx, cy, 560); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); x.fillStyle = g; x.fillRect(0, 0, W, H); }); } },
-    tape: { name: "Ticker tape", init: (C) => ({ txt: C.up ? "NQ ▲ 21,475.25   ES ▲ 6,045.50   YM ▲ 44,210   RTY ▲ 2,388.4   GC ▲ 2,671.2   " : "NQ ▼ 21,212.75   ES ▼ 5,998.25   YM ▼ 43,880   RTY ▼ 2,341.6   GC ▼ 2,642.8   " }),
-      draw: (x, t, C, s) => { x.fillStyle = "#030303"; x.fillRect(0, 0, W, H); for (let i = 0; i < 9; i++) { const y = 120 + i * 92, big = i === 3; x.font = big ? A(86) : A(58); x.fillStyle = big ? C.col : "rgba(255,255,255,.12)"; x.globalAlpha = 1; const tw = x.measureText(s.txt).width, dir = i % 2 ? 1 : -1, off = ((t / LOOP) * tw * (big ? 1 : 0.5 + (i % 3) * 0.25)) % tw; for (let k = -1; k < 3; k++) x.fillText(s.txt, dir > 0 ? -off + k * tw : off - tw + k * tw, y); } } },
-  };
-  const ORDER = ["classic", "photo", "candles", "money", "embers", "confetti", "pulse", "synth", "warp", "rays", "tape", "matrix", "waves", "aurora"];
+  const FX = {}; // built-in animated styles were removed; people use their own photo or video instead
+  const ORDER = ["classic", "photo", "video"];
 
   // ---------- the card on top of a style ----------
   async function setup(m, t) {
@@ -63,14 +33,16 @@
     const C = { up: res !== "loss", res, v, col: res === "win" ? "#2ee88a" : res === "loss" ? "#ff4d5e" : "#c9c9cf", rgb: res === "win" ? "46,232,138" : res === "loss" ? "255,77,94" : "201,201,207", tile: res === "win" ? "#16c172" : res === "loss" ? "#f0414d" : "#3a3a40" };
     C.avatar = await loadImg(m.avatar);
     C.photo = await loadImg(m.cardBg || null);
+    C.vid = await loadVid(m.cardVid || null);
     C.state = {};
     return C;
   }
   function drawCard(x, style, t, m, tr, C) {
     const R = GB.state().round;
     // background
-    if (style === "photo" && C.photo) { const im = C.photo, sc = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * sc) / 2, (H - im.height * sc) / 2, im.width * sc, im.height * sc); }
-    else { const fx = FX[style] || FX.pulse; C.state[style] ||= fx.init(C); x.save(); fx.draw(x, t, C, C.state[style]); x.restore(); }
+    if (style === "video") { if (C.vid && C.vid.readyState >= 2) coverDraw(x, C.vid, W, H); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); } }
+    else if (style === "photo" && C.photo) { const im = C.photo, sc = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * sc) / 2, (H - im.height * sc) / 2, im.width * sc, im.height * sc); }
+    else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); }
     // readability: dark at the top and behind the panel
     let g = x.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, "rgba(0,0,0,.7)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, 380);
     g = x.createLinearGradient(0, 640, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.85)"); x.fillStyle = g; x.fillRect(0, 640, W, H - 640);
@@ -135,30 +107,69 @@
     return new Blob(chunks, { type: mime.split(";")[0] });
   }
 
+  // Turn any video/GIF into a 5-second 720x900 clip (small, plays everywhere).
+  async function shrinkClip(file, onProgress) {
+    const mime = pickMime(); const DUR = 5;
+    const cv = document.createElement("canvas"); cv.width = 720; cv.height = 900; const x = cv.getContext("2d");
+    let drawFrame, cleanup = () => {}, len = DUR;
+    if (file.type === "image/gif") {
+      if (!("ImageDecoder" in window)) throw new Error("GIFs aren't supported on this device. Try a video instead.");
+      const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: "image/gif" }); await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount, frames = [];
+      for (let i = 0; i < n && i < 300; i++) { const { image } = await dec.decode({ frameIndex: i }); frames.push({ img: image, d: (image.duration || 100000) / 1e6 }); }
+      const total = frames.reduce((a, f) => a + f.d, 0) || 1;
+      drawFrame = (t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 720, 900); };
+      cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
+    } else {
+      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(file);
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("This video format won't play here. Try an MP4.")); setTimeout(() => rej(new Error("That video took too long to load.")), 15000); });
+      len = Math.min(DUR, v.duration || DUR); v.loop = true; await v.play().catch(() => {});
+      drawFrame = () => coverDraw(x, v, 720, 900);
+      cleanup = () => { v.pause(); URL.revokeObjectURL(v.src); };
+    }
+    if (!mime) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
+    x.fillStyle = "#000"; x.fillRect(0, 0, 720, 900); drawFrame(0);
+    const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4e6 }), chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const done = new Promise((res) => (rec.onstop = res));
+    rec.start(200);
+    const t0 = performance.now();
+    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; drawFrame(t); onProgress && onProgress(Math.min(1, t / len)); if (t < len) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+    rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop()); cleanup();
+    return new Blob(chunks, { type: mime.split(";")[0] });
+  }
+
   // ---------- the picker ----------
   GB.showPnlCard = async (m, tr) => {
     const me = GB.me(), mine = me && me.id === m.id;
     let style = store.get("gb_card_style") || "classic";
+    if (!ORDER.includes(style)) style = "classic";
     if (style === "photo" && !m.cardBg) style = "classic";
-    GB.modal(`<h3 class="gb-h">${tr ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Pick a style. Animated styles save as a video for your story.</p>
+    if (style === "video" && !m.cardVid) style = "classic";
+    GB.modal(`<h3 class="gb-h">${tr ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Use the classic card, or put your own photo or video behind it.</p>
       <div class="gbc-prev" id="gbcPrev"><span class="gb-mut">Making your card…</span></div>
       <div class="gbc-styles" id="gbcStyles"></div>
       <input type="file" accept="image/*" id="gbcFile" hidden>
+      <input type="file" accept="video/*,image/gif" id="gbcVid" hidden>
       <button class="gb-btn gb-wide" id="gbcSave">Save image</button>
       <p class="gb-mut gb-sm" id="gbcHint"></p>`);
     const C = await setup(m, tr);
     const prev = document.getElementById("gbcPrev"), list = document.getElementById("gbcStyles"), saveB = document.getElementById("gbcSave"), hint = document.getElementById("gbcHint");
     const classicURL = await GB.pnlCard(m, tr); // the original green/red tile card
-    const isAnim = (s) => !!FX[s];
+    const isAnim = (s) => !!FX[s] || (s === "video" && !!C.vid);
     // style chips with little previews
-    list.innerHTML = ORDER.filter((s) => s !== "photo" || mine || m.cardBg).map((s) => `<button class="gbc-chip" data-s="${s}" aria-label="${s === "classic" ? "Classic" : s === "photo" ? "Your photo" : FX[s].name}"><canvas width="135" height="169"></canvas><span>${s === "classic" ? "Classic" : s === "photo" ? (m.cardBg ? "Your photo" : "＋ Photo") : FX[s].name}</span>${isAnim(s) ? '<i>▶</i>' : ""}</button>`).join("");
+    list.innerHTML = ORDER.filter((s) => (s !== "photo" || mine || m.cardBg) && (s !== "video" || mine || m.cardVid)).map((s) => `<button class="gbc-chip" data-s="${s}" aria-label="${s === "classic" ? "Classic" : s === "photo" ? "Your photo" : s === "video" ? "Your video" : s}"><canvas width="135" height="169"></canvas><span>${s === "classic" ? "Classic" : s === "photo" ? (m.cardBg ? "Your photo" : "＋ Photo") : s === "video" ? (m.cardVid ? "Your video" : "＋ Video") : s}</span>${isAnim(s) ? '<i>▶</i>' : ""}</button>`).join("");
     const classicImg = await loadImg(classicURL);
     list.querySelectorAll(".gbc-chip").forEach((b) => {
       const s = b.dataset.s, cx = b.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0);
       if (s === "classic") cx.drawImage(classicImg, 0, 0, W, H);
-      else if (s === "photo" && !C.photo) { cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); }
+      else if ((s === "photo" && !C.photo) || (s === "video" && !C.vid)) { cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); }
       else drawCard(cx, s, 2.2, m, tr, C);
-      b.onclick = () => { if (s === "photo" && mine) { if (!C.photo || b.classList.contains("on")) return document.getElementById("gbcFile").click(); } pick(s); };
+      b.onclick = () => {
+        if (s === "photo" && mine && (!C.photo || b.classList.contains("on"))) return document.getElementById("gbcFile").click();
+        if (s === "video" && mine && (!C.vid || b.classList.contains("on"))) return document.getElementById("gbcVid").click();
+        pick(s);
+      };
     });
     document.getElementById("gbcFile").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -170,12 +181,33 @@
       const chip = list.querySelector('[data-s="photo"]'); chip.querySelector("span").textContent = "Your photo"; const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "photo", 2.2, m, tr, C);
       pick("photo"); GB.toast("Photo saved. It's your card background now.");
     };
+    // your own video or GIF: trim to 5s and shrink on the phone, then upload a small MP4
+    document.getElementById("gbcVid").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const chip = list.querySelector('[data-s="video"]'), lab = chip.querySelector("span");
+      lab.textContent = "Loading…";
+      try {
+        const blob = await shrinkClip(f, (p) => (lab.textContent = `Prepping ${Math.round(p * 100)}%`));
+        if (!blob) throw new Error("This phone can't process that clip. Try a different video.");
+        lab.textContent = "Uploading…";
+        const r = await GB.api("card-vid", { data: await blobToData(blob) });
+        const src = r.url || URL.createObjectURL(blob);
+        m.cardVid = src; delete vidCache[src];
+        C.vid = await loadVid(src);
+        lab.textContent = "Your video";
+        const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "video", 2.2, m, tr, C);
+        pick("video"); GB.toast("Video saved. It's your card background now.");
+      } catch (err) { lab.textContent = m.cardVid ? "Your video" : "＋ Video"; GB.toast(err.message || "Couldn't use that video.", true); }
+      e.target.value = "";
+    };
     // live preview
     let raf = 0;
     function pick(s) {
       style = s; store.set("gb_card_style", s);
       list.querySelectorAll(".gbc-chip").forEach((b) => b.classList.toggle("on", b.dataset.s === s));
       cancelAnimationFrame(raf);
+      if (s === "video" && C.vid) { C.vid.play().catch(() => {}); }
+      if (C.vid) setTimeout(() => { const ch = list.querySelector('[data-s="video"] canvas'); if (ch && C.vid.readyState >= 2) { const cx = ch.getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "video", 2.2, m, tr, C); } }, 400);
       if (s === "classic") { prev.innerHTML = `<img src="${classicURL}" alt="P&L card">`; }
       else {
         prev.innerHTML = `<canvas width="${W}" height="${H}"></canvas>`;
@@ -185,7 +217,7 @@
       }
       const vid = isAnim(s) && pickMime();
       saveB.textContent = vid ? "Save video" : "Save image";
-      hint.textContent = s === "photo" && mine ? "Tap Your photo again to change it." : vid ? "Saves a 5-second video. Post it to your story." : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : 'On a phone, tap Save, then choose "Save Image" or "Save to Photos".';
+      hint.textContent = s === "video" && mine ? "Tap Your video again to change it. Your first 5 seconds are used." : s === "photo" && mine ? "Tap Your photo again to change it." : vid ? "Saves a 5-second video. Post it to your story." : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : 'On a phone, tap Save, then choose "Save Image" or "Save to Photos".';
     }
     const fname = `${m.name.replace(/[^\w-]/g, "")}-${tr ? "trade" : "pnl"}`;
     saveB.onclick = async () => {
