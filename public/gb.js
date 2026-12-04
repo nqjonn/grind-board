@@ -387,37 +387,35 @@
     const v = t ? t.pnlNum || 0 : GB.pnl(m);
     const res = t ? t.result : v > 0 ? "win" : v < 0 ? "loss" : "be";
     const bg = res === "win" ? "#16c172" : res === "loss" ? "#f0414d" : "#3a3a40", glow = res === "win" ? "22,193,114" : res === "loss" ? "240,65,77" : "90,90,96";
-    // black background, brand on top
-    x.fillStyle = "#000"; x.fillRect(0, 0, W, Ht);
-    x.fillStyle = "#f4f4f5"; x.font = f(800, 38); x.fillText("🔥 Grind Board", 70, 112);
-    x.fillStyle = "#8b8b92"; x.font = f(600, 30); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
-    // the coloured tile, same as the site
-    const cx = 60, cy = 160, cw = W - 120, ch = 1020;
-    x.save(); x.shadowColor = `rgba(${glow},.55)`; x.shadowBlur = 90; x.shadowOffsetY = 30; x.fillStyle = bg; roundRect(x, cx, cy, cw, ch, 60); x.fill(); x.restore();
-    x.save(); roundRect(x, cx, cy, cw, ch, 60); x.clip(); const sh = x.createLinearGradient(0, cy, 0, cy + 200); sh.addColorStop(0, "rgba(255,255,255,.14)"); sh.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sh; x.fillRect(cx, cy, cw, 200); x.restore();
+    // one full-bleed tile: no frame, made to post straight to IG
+    x.save(); roundRect(x, 0, 0, W, Ht, 72); x.clip();
+    x.fillStyle = bg; x.fillRect(0, 0, W, Ht);
+    const P = 84;
+    x.fillStyle = "rgba(255,255,255,.92)"; x.font = f(800, 34); x.fillText("🔥 Grind Board", P, 118);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = f(600, 30); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - P, 118); x.textAlign = "left";
     // person
-    const ax = cx + 110, ay = cy + 120, ar = 56;
+    const ax = P + 62, ay = 270, ar = 62;
     x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.fillStyle = "rgba(0,0,0,.18)"; x.fill(); x.clip(); let ok = false;
     if (m.avatar) { try { const im = await new Promise((r2, j) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => r2(i); i.onerror = j; i.src = m.avatar; }); x.drawImage(im, ax - ar, ay - ar, ar * 2, ar * 2); ok = true; } catch (e) {} }
-    if (!ok) { x.fillStyle = "#fff"; x.font = f(800, 56); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 3); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
+    if (!ok) { x.fillStyle = "#fff"; x.font = f(800, 60); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 3); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
     x.restore(); x.strokeStyle = "#fff"; x.lineWidth = 5; x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.stroke();
-    x.fillStyle = "#fff"; let s = 58; x.font = f(800, s); while (x.measureText(m.name).width > 640 && s > 30) { s -= 4; x.font = f(800, s); } x.fillText(m.name, ax + 84, ay - 4);
-    x.fillStyle = "rgba(255,255,255,.85)"; x.font = f(700, 30); x.fillText(`🔥 ${GB.streak(m)}-day streak`, ax + 84, ay + 40);
-    // label
+    x.fillStyle = "#fff"; let s = 62; x.font = f(800, s); while (x.measureText(m.name).width > 700 && s > 30) { s -= 4; x.font = f(800, s); } x.fillText(m.name, ax + 92, ay - 4);
+    x.fillStyle = "rgba(255,255,255,.85)"; x.font = f(700, 32); x.fillText(`🔥 ${GB.streak(m)}-day streak`, ax + 92, ay + 42);
+    // label + W/L pill
     const label = t ? (t.title || (res === "win" ? "Win" : "Loss")) : "P&L this round";
-    x.fillStyle = "#fff"; let ls = 48; x.font = f(700, ls); while (x.measureText(label).width > cw - 120 && ls > 26) { ls -= 2; x.font = f(700, ls); } x.fillText(label, cx + 56, cy + 380);
+    x.fillStyle = "#fff"; let ls = 52; x.font = f(700, ls); while (x.measureText(label).width > W - P * 2 - 180 && ls > 26) { ls -= 2; x.font = f(700, ls); } x.fillText(label, P, 600);
+    if (t) { const lw = x.measureText(label).width, pt = res === "win" ? "W" : res === "loss" ? "L" : "BE", pw = pt === "BE" ? 110 : 84; x.fillStyle = "#fff"; roundRect(x, P + lw + 24, 556, pw, 60, 30); x.fill(); x.fillStyle = bg; x.font = f(800, 36); x.textAlign = "center"; x.fillText(pt, P + lw + 24 + pw / 2, 599); x.textAlign = "left"; }
     // the big number in Anton
     const big = t && !t.pnlNum ? (res === "win" ? "WIN" : res === "loss" ? "LOSS" : "BREAKEVEN") : GB.money(v);
-    let bs = 300; x.font = A(bs); while (x.measureText(big).width > cw - 110 && bs > 90) { bs -= 8; x.font = A(bs); }
-    x.fillStyle = "#fff"; x.fillText(big, cx + 50, cy + 400 + bs * 0.98);
-    // W / L pill
-    if (t) { const pt = res === "win" ? "W" : res === "loss" ? "L" : "BE", pw = 120, py = cy + 440 + bs; x.fillStyle = "#fff"; roundRect(x, cx + 56, py, pw, 72, 36); x.fill(); x.fillStyle = bg; x.font = f(800, 40); x.textAlign = "center"; x.fillText(pt, cx + 56 + pw / 2, py + 50); x.textAlign = "left"; }
-    // stats line at the bottom of the tile
+    let bs = 340; x.font = A(bs); while (x.measureText(big).width > W - P * 2 + 10 && bs > 90) { bs -= 8; x.font = A(bs); }
+    x.fillStyle = "#fff"; x.fillText(big, P - 6, 630 + bs * 0.98);
+    // bottom: stats + community
     const rc = GB.rec(m), wl = `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`;
-    x.fillStyle = "#fff"; x.font = f(700, 38); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, cx + 56, cy + ch - 70);
-    // footer under the tile
-    x.fillStyle = "#6b6b72"; x.font = f(600, 30); if (t) x.fillText(wl, 70, 1262);
-    x.textAlign = t ? "right" : "center"; x.fillText("NqJonn's Community", t ? W - 70 : W / 2, 1262); x.textAlign = "left";
+    x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(P, 1150, W - P * 2, 3);
+    x.fillStyle = "#fff"; x.font = f(700, 38); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, P, 1226);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = f(600, 30); x.fillText(t ? wl : "NqJonn's Community", P, 1280);
+    if (t) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - P, 1280); x.textAlign = "left"; }
+    x.restore();
     return c.toDataURL("image/png");
   };
   GB.showPnlCard = async (m, t) => {

@@ -126,27 +126,26 @@
     return c;
   }
   function drawTradeFade(x, t, m, tr, C) {
-    const R = GB.state().round, cx = 60, cy = 160, cw = W - 120, ch = 1020;
-    x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-    x.fillStyle = "#f4f4f5"; x.font = F(800, 38); x.fillText("🔥 Grind Board", 70, 112);
-    x.fillStyle = "#8b8b92"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
-    x.save(); x.shadowColor = `rgba(${C.rgb},.5)`; x.shadowBlur = 90; x.shadowOffsetY = 30; x.fillStyle = C.tile; rr(x, cx, cy, cw, ch, 60); x.fill(); x.restore();
-    x.save(); rr(x, cx, cy, cw, ch, 60); x.clip();
-    const sh = x.createLinearGradient(0, cy, 0, cy + 220); sh.addColorStop(0, "rgba(255,255,255,.14)"); sh.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sh; x.fillRect(cx, cy, cw, 220);
-    if (C.ghost) { const gw = cw + 80, gh = gw * C.ghost.height / C.ghost.width; x.globalAlpha = 0.3; x.drawImage(C.ghost, cx - 40, cy + 190 + Math.max(0, (640 - gh) / 2), gw, Math.min(gh, 760)); x.globalAlpha = 1; }
-    x.restore();
-    avatar(x, m, C, cx + 110, cy + 120, 56);
-    x.fillStyle = "#fff"; fitFont(x, m.name, 640, 58, (n) => F(800, n)); x.fillText(m.name, cx + 194, cy + 116);
-    x.fillStyle = "rgba(255,255,255,.88)"; x.font = F(700, 30); x.fillText(`🔥 ${GB.streak(m)}-day streak`, cx + 194, cy + 160);
+    const R = GB.state().round, P = 84;
+    x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, 72); x.clip();
+    x.fillStyle = C.tile; x.fillRect(0, 0, W, H);
+    if (C.ghost) { const gw = W + 120, gh = gw * C.ghost.height / C.ghost.width; x.globalAlpha = 0.3; x.drawImage(C.ghost, -60, 360 + Math.max(0, (700 - gh) / 2), gw, Math.min(gh, 800)); x.globalAlpha = 1; }
+    x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(800, 34); x.fillText("🔥 Grind Board", P, 118);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - P, 118); x.textAlign = "left";
+    avatar(x, m, C, P + 62, 270, 62);
+    x.fillStyle = "#fff"; fitFont(x, m.name, 700, 62, (n) => F(800, n)); x.fillText(m.name, P + 154, 266);
+    x.fillStyle = "rgba(255,255,255,.88)"; x.font = F(700, 32); x.fillText(`🔥 ${GB.streak(m)}-day streak`, P + 154, 312);
     const k = ease(t / 0.7);
     x.save(); x.globalAlpha = Math.max(k, 0.001);
-    x.fillStyle = "#fff"; fitFont(x, label(tr, C), cw - 260, 48, (n) => F(700, n)); x.fillText(label(tr, C), cx + 56, cy + 520);
-    if (tr) { const lw = x.measureText(label(tr, C)).width; pill(x, C.res === "win" ? "W" : C.res === "loss" ? "L" : "BE", cx + 56 + lw + 22, cy + 474, "#fff", C.tile); x.fillStyle = "#fff"; }
-    const size = fitFont(x, fullText(tr, C), cw - 110, 290, A); x.fillText(bigText(tr, C, ease((t - 0.2) / 1.0)), cx + 50, cy + 540 + size * 0.95);
-    x.fillStyle = "#fff"; x.font = F(700, 36); x.fillText(tr ? `Round ${GB.money(GB.pnl(m))}` : statLine(m), cx + 56, cy + ch - 70);
+    x.fillStyle = "#fff"; fitFont(x, label(tr, C), W - P * 2 - 180, 52, (n) => F(700, n)); x.fillText(label(tr, C), P, 600);
+    if (tr) { const lw = x.measureText(label(tr, C)).width; pill(x, C.res === "win" ? "W" : C.res === "loss" ? "L" : "BE", P + lw + 24, 554, "#fff", C.tile); x.fillStyle = "#fff"; }
+    const size = fitFont(x, fullText(tr, C), W - P * 2 + 10, 340, A); x.fillText(bigText(tr, C, ease((t - 0.2) / 1.0)), P - 6, 630 + size * 0.98);
     x.restore();
-    x.fillStyle = "#6b6b72"; x.font = F(600, 28); x.textAlign = tr ? "right" : "center"; x.fillText("NqJonn's Community", tr ? W - 70 : W / 2, 1262);
-    if (tr) { x.textAlign = "left"; x.fillText(statLine(m), 70, 1262); } x.textAlign = "left";
+    x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(P, 1150, W - P * 2, 3);
+    x.fillStyle = "#fff"; x.font = F(700, 38); x.fillText(tr ? `Round P&L ${GB.money(GB.pnl(m))}` : statLine(m), P, 1226);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.fillText(tr ? statLine(m) : "NqJonn's Community", P, 1280);
+    if (tr) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - P, 1280); x.textAlign = "left"; }
+    x.restore();
   }
 
   // ---------- one place that decides size + drawing ----------
@@ -154,10 +153,9 @@
   const sizeOf = (s, story) => [W, isTall(s) || story ? SH : H];
   function render(x, s, t, m, tr, C, story) {
     if (isTall(s)) return drawClean(x, s, t, m, tr, C);
-    const card = (xx) => (s === "trade" ? drawTradeFade(xx, t, m, tr, C) : C.classicImg && xx.drawImage(C.classicImg, 0, 0, W, H));
+    const card = (xx) => (s === "trade" ? drawTradeFade(xx, t, m, tr, C) : C.classicImg && (xx.clearRect(0, 0, W, H), xx.drawImage(C.classicImg, 0, 0, W, H)));
     if (!story) return card(x);
-    x.fillStyle = "#000"; x.fillRect(0, 0, W, SH);
-    const g = x.createRadialGradient(W / 2, SH / 2, 0, W / 2, SH / 2, 900); g.addColorStop(0, `rgba(${C.rgb},.2)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, SH);
+    x.clearRect(0, 0, W, SH);
     x.save(); x.translate(0, OFF); card(x); x.restore();
   }
 
