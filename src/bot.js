@@ -76,23 +76,6 @@ export async function postResult(uid, result, { title, pnl, grade, mood, file, b
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
   if (DASH) msg.components = [row(dashRow())];
   await ch.send(msg);
-  // Big wins ($1,000+) also get a shout-out in the main grind-board channel.
-  const n = result === "win" ? S.parsePnl(pnl, result) : null;
-  if (n != null && n >= 1000) await bigWin(u, uid, n, title, file, buf).catch(console.error);
-}
-async function bigWin(u, uid, n, title, file, buf) {
-  const ch = await channel("channelId");
-  if (!ch) return;
-  const amt = "$" + Math.round(n).toLocaleString("en-US");
-  const e = new EmbedBuilder()
-    .setColor(GREEN)
-    .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
-    .setTitle("🚨 BIG WIN ALERT")
-    .setDescription(`# +${amt}\n<@${uid}> just banked **+${amt}**${title ? ` on ${title}` : ""}. Rules first, then the bag 💰`);
-  const msg = { embeds: [e], allowedMentions: { users: [] } };
-  if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
-  if (DASH) msg.components = [row(dashRow())];
-  await ch.send(msg);
 }
 const resultModal = (result) => new ModalBuilder().setCustomId(`m:${result}`).setTitle(result === "win" ? "🟢 Log your win" : "🔴 Log your loss").addComponents(
   new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("title").setLabel("Title").setPlaceholder(result === "win" ? "NQ long" : "ES short").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(40)),
