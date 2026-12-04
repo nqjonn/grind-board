@@ -202,9 +202,23 @@ app.post("/api/trade/delete", (req, res) => {
   const d = S.data();
   const i = (d.trades || []).findIndex((t) => t.id === req.body.id && t.userId === u.id);
   if (i < 0) return res.status(404).json({ error: "Trade not found." });
-  const [t] = d.trades.splice(i, 1); S.save();
-  res.json({ ok: true });
+  const [t] = d.trades.splice(i, 1);
+  // Its screenshot leaves the proof wall too.
+  const gone = d.proofs.filter((p) => p.userId === u.id && (t.img ? p.file === t.img : Math.abs(p.at - t.at) < 60000)).map((p) => p.id);
+  d.proofs = d.proofs.filter((p) => !gone.includes(p.id));
+  S.save();
+  res.json({ ok: true, proofs: gone });
   unpostTrade(t).then(() => S.save()).catch(console.error);
+});
+// Delete one of your own proof photos (the server owner can remove any).
+app.post("/api/proof/delete", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const d = S.data(), p = d.proofs.find((x) => x.id === req.body.id);
+  if (!p) return res.status(404).json({ error: "Photo not found." });
+  if (p.userId !== u.id && !(await isOwner(u.id))) return res.status(403).json({ error: "You can only delete your own photos." });
+  d.proofs = d.proofs.filter((x) => x !== p);
+  for (const t of d.trades || []) if (t.img === p.file) t.img = null;
+  S.save(); res.json({ ok: true });
 });
 // Edit a trade: change anything, then the old Discord post comes down and a fresh one goes up.
 app.post("/api/trade/edit", async (req, res) => {
