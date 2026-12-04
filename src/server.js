@@ -227,6 +227,25 @@ app.post("/api/admin/welcome", async (req, res) => {
   try { res.json(await postWelcome()); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// P&L card: your own background photo, and saving card videos/images so phones can open them.
+app.post("/api/card-bg", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const file = saveImage(req.body.image, "bg-" + u.id);
+  if (!file) return res.status(400).json({ error: "Couldn't save that photo." });
+  u.cardBg = file; S.save();
+  res.json({ url: "uploads/" + file });
+});
+app.post("/api/card-media", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const m = /^data:(video\/(mp4|webm)|image\/png)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");
+  if (!m) return res.status(400).json({ error: "Couldn't save that file." });
+  const buf = Buffer.from(m[4], "base64");
+  if (buf.length > 12 * 1024 * 1024) return res.status(400).json({ error: "That file is too big." });
+  const file = `${Date.now()}-card-${u.id}.${m[2] || "png"}`;
+  fs.writeFileSync(path.join(S.UPLOADS, file), buf);
+  res.json({ url: "/uploads/" + file, full: DASH + "/uploads/" + file });
+});
+
 app.post("/api/notify", (req, res) => {
   const u = auth(req, res); if (!u) return;
   res.json({ count: S.joinWaitlist(u.id) });
