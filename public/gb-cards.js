@@ -35,6 +35,14 @@
   const vidCache = {};
   const loadVid = (src) => src ? (vidCache[src] ||= prepVideo(src).catch(() => null)) : Promise.resolve(null);
   const coverDraw = (x, el, w, h) => { const iw = el.videoWidth || el.width || el.displayWidth, ih = el.videoHeight || el.height || el.displayHeight; if (!iw || !ih) return; const sc = Math.max(w / iw, h / ih); x.drawImage(el, (w - iw * sc) / 2, (h - ih * sc) / 2, iw * sc, ih * sc); };
+  // Draw a video, holding its last good frame so loops never flash black.
+  const frameCache = new WeakMap();
+  function vidFrame(v) {
+    let c = frameCache.get(v);
+    if (!c) { c = document.createElement("canvas"); frameCache.set(v, c); }
+    if (v.readyState >= 2 && !v.seeking && v.videoWidth) { if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; } c.getContext("2d").drawImage(v, 0, 0); }
+    return c.width ? c : null;
+  }
   const fontsReady = () => Promise.all(["400 200px Anton", "700 40px Outfit", "800 40px Outfit", "600 30px Outfit"].map((f) => document.fonts.load(f))).catch(() => {});
   const F = (w, s) => `${w} ${s}px Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
 
@@ -56,15 +64,18 @@
     C.state = {};
     return C;
   }
-  function drawCard(x, style, t, m, tr, C) {
+  function drawCard(x, style, t, m, tr, C, noBg) {
     const R = GB.state().round;
     // background
-    if (style === "video") { if (C.vid && C.vid.readyState >= 2) coverDraw(x, C.vid, W, H); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); } }
+    if (noBg) {}
+    else if (style === "video") { const f = C.vid && vidFrame(C.vid); if (f) coverDraw(x, f, W, H); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); } }
     else if (style === "photo" && C.photo) { const im = C.photo, sc = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * sc) / 2, (H - im.height * sc) / 2, im.width * sc, im.height * sc); }
     else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); }
     // readability: dark at the top and behind the panel
-    let g = x.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, "rgba(0,0,0,.7)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, 380);
-    g = x.createLinearGradient(0, 640, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.85)"); x.fillStyle = g; x.fillRect(0, 640, W, H - 640);
+    if (!noBg) {
+      let g = x.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, "rgba(0,0,0,.7)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, 380);
+      g = x.createLinearGradient(0, 640, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.85)"); x.fillStyle = g; x.fillRect(0, 640, W, H - 640);
+    }
     // top row
     x.textAlign = "left"; x.fillStyle = "#fff"; x.font = F(800, 38); x.fillText("🔥 Grind Board", 70, 112);
     x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
@@ -111,17 +122,37 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   }
   const pickMime = () => window.MediaRecorder ? ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) : null;
-  async function recordVideo(style, m, tr, C, onProgress) {
+  // Instagram story size: 1080x1920. Your photo/video fills the whole screen; the card sits in the safe middle.
+  const SH = 1920, OFF = (SH - H) / 2;
+  function drawStory(x, style, t, m, tr, C) {
+    if (style === "classic") {
+      x.fillStyle = "#000"; x.fillRect(0, 0, W, SH);
+      const g = x.createRadialGradient(W / 2, SH / 2, 0, W / 2, SH / 2, 900); g.addColorStop(0, `rgba(${C.rgb},.22)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, SH);
+      if (C.classicImg) x.drawImage(C.classicImg, 0, OFF, W, H);
+      return;
+    }
+    const src = style === "video" ? (C.vid && vidFrame(C.vid)) : C.photo;
+    if (src) coverDraw(x, src, W, SH); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, SH); }
+    x.fillStyle = "rgba(0,0,0,.15)"; x.fillRect(0, 0, W, SH);
+    // one smooth shade top to bottom: dark behind the name, clear in the middle, dark behind the panel
+    const g = x.createLinearGradient(0, 0, 0, SH);
+    g.addColorStop(0, "rgba(0,0,0,.55)"); g.addColorStop((OFF + 330) / SH, "rgba(0,0,0,.35)"); g.addColorStop((OFF + 560) / SH, "rgba(0,0,0,0)");
+    g.addColorStop((OFF + 700) / SH, "rgba(0,0,0,.25)"); g.addColorStop(1, "rgba(0,0,0,.75)");
+    x.fillStyle = g; x.fillRect(0, 0, W, SH);
+    x.save(); x.translate(0, OFF); drawCard(x, style, t, m, tr, C, true); x.restore();
+  }
+  async function recordVideo(style, m, tr, C, onProgress, story) {
     const mime = pickMime(); if (!mime) return null;
-    const cv = document.createElement("canvas"); cv.width = 720; cv.height = 900; const x = cv.getContext("2d"); const k = 720 / W;
+    const cv = document.createElement("canvas"); cv.width = 720; cv.height = story ? 1280 : 900; const x = cv.getContext("2d"); const k = 720 / W;
+    const draw = (tt) => story ? drawStory(x, style, tt, m, tr, C) : drawCard(x, style, tt, m, tr, C);
     const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 7e6 }), chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise((res) => (rec.onstop = res));
     const DUR = 5;
-    x.setTransform(k, 0, 0, k, 0, 0); drawCard(x, style, 0, m, tr, C);
+    x.setTransform(k, 0, 0, k, 0, 0); draw(0);
     rec.start(200);
     const t0 = performance.now();
-    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; x.setTransform(k, 0, 0, k, 0, 0); drawCard(x, style, Math.min(t, DUR), m, tr, C); onProgress && onProgress(Math.min(1, t / DUR)); if (t < DUR) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; x.setTransform(k, 0, 0, k, 0, 0); draw(Math.min(t, DUR)); onProgress && onProgress(Math.min(1, t / DUR)); if (t < DUR) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
     rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop());
     return new Blob(chunks, { type: mime.split(";")[0] });
   }
@@ -143,8 +174,8 @@
       const url = URL.createObjectURL(file);
       const v = await prepVideo(url);
       v.currentTime = 0; await v.play().catch(() => {});
-      len = Math.min(DUR, isFinite(v.duration) && v.duration > 0 ? v.duration : DUR);
-      drawFrame = () => coverDraw(x, v, 720, 900);
+      len = DUR; // short clips loop to fill 5 seconds
+      drawFrame = () => { const f = vidFrame(v); if (f) coverDraw(x, f, 720, 900); };
       cleanup = () => { v.pause(); v.remove(); URL.revokeObjectURL(url); };
     }
     if (!mime) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
@@ -172,7 +203,7 @@
       <div class="gbc-styles" id="gbcStyles"></div>
       <input type="file" accept="image/*" id="gbcFile" hidden>
       <input type="file" accept="video/*,image/gif" id="gbcVid" hidden>
-      <button class="gb-btn gb-wide" id="gbcSave">Save image</button>
+      <div class="gbc-actions"><button class="gb-btn" id="gbcSave">Save image</button><button class="gb-btn gbc-story" id="gbcStory">📲 Story</button></div>
       <p class="gb-mut gb-sm" id="gbcHint"></p>`);
     const C = await setup(m, tr);
     const prev = document.getElementById("gbcPrev"), list = document.getElementById("gbcStyles"), saveB = document.getElementById("gbcSave"), hint = document.getElementById("gbcHint");
@@ -180,7 +211,7 @@
     const isAnim = (s) => !!FX[s] || (s === "video" && !!C.vid);
     // style chips with little previews
     list.innerHTML = ORDER.filter((s) => (s !== "photo" || mine || m.cardBg) && (s !== "video" || mine || m.cardVid)).map((s) => `<button class="gbc-chip" data-s="${s}" aria-label="${s === "classic" ? "Classic" : s === "photo" ? "Your photo" : s === "video" ? "Your video" : s}"><canvas width="135" height="169"></canvas><span>${s === "classic" ? "Classic" : s === "photo" ? (m.cardBg ? "Your photo" : "＋ Photo") : s === "video" ? (m.cardVid ? "Your video" : "＋ Video") : s}</span>${isAnim(s) ? '<i>▶</i>' : ""}</button>`).join("");
-    const classicImg = await loadImg(classicURL);
+    const classicImg = await loadImg(classicURL); C.classicImg = classicImg;
     list.querySelectorAll(".gbc-chip").forEach((b) => {
       const s = b.dataset.s, cx = b.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0);
       if (s === "classic") cx.drawImage(classicImg, 0, 0, W, H);
@@ -265,6 +296,19 @@
         } else { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; drawCard(cv.getContext("2d"), style, 9, m, tr, C); saveB.textContent = "Opening…"; await GB.saveImage(cv.toDataURL("image/png"), fname + ".png"); }
       } catch (e) { console.error(e); GB.toast("Couldn't save it. Try again.", true); }
       finally { saveB.disabled = false; pick(style); }
+    };
+    // 📲 Story: full-screen 9:16 version, straight to the share menu (pick Instagram, then Story)
+    const storyB = document.getElementById("gbcStory");
+    storyB.onclick = async () => {
+      storyB.disabled = true; const label = storyB.textContent;
+      try {
+        let blob;
+        if (isAnim(style) && pickMime()) blob = await recordVideo(style, m, tr, C, (p) => (storyB.textContent = `${Math.round(p * 100)}%`), true);
+        else { const cv = document.createElement("canvas"); cv.width = W; cv.height = SH; drawStory(cv.getContext("2d"), style, 9, m, tr, C); blob = await new Promise((r) => cv.toBlob(r, "image/png")); }
+        storyB.textContent = "Opening…";
+        if (blob) await saveBlob(blob, `${fname}-story.${blob.type.includes("mp4") ? "mp4" : blob.type.includes("webm") ? "webm" : "png"}`);
+      } catch (e) { console.error(e); GB.toast("Couldn't make the story. Try again.", true); }
+      finally { storyB.disabled = false; storyB.textContent = label; }
     };
     pick(style);
   };
