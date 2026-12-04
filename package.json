@@ -1,0 +1,20 @@
+{
+  "name": "grind-board",
+  "version": "1.0.0",
+  "description": "Discord accountability bot + animated dashboard for a trading crew",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --env-file=.env src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "express": "^4.21.1",
+    "node-cron": "^3.0.3",
+    "@discord/embedded-app-sdk": ">=1.4.0"
+  }
+}
