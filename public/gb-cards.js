@@ -13,8 +13,27 @@
   const ease = (p) => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 4);
   const imgCache = {};
   const loadImg = (src) => src ? (imgCache[src] ||= new Promise((res) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; })) : Promise.resolve(null);
+  // Phones only load a video once it's in the page and told to play, so do both, then wait for the first frame.
+  function prepVideo(src) {
+    return new Promise((res, rej) => {
+      const v = document.createElement("video");
+      v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = "auto";
+      v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+      if (!src.startsWith("blob:")) v.crossOrigin = "anonymous";
+      v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
+      document.body.appendChild(v);
+      let done = false;
+      const ok = () => { if (done || v.readyState < 2) return; done = true; res(v); };
+      const fail = (msg) => { if (done) return; done = true; v.remove(); rej(new Error(msg)); };
+      ["loadeddata", "canplay", "playing", "timeupdate"].forEach((e) => v.addEventListener(e, ok));
+      v.addEventListener("error", () => fail("This phone can't play that video format. Try a different clip (MP4 works best)."));
+      v.src = src; v.load();
+      const p = v.play(); if (p && p.catch) p.catch(() => {});
+      setTimeout(() => (v.readyState >= 2 ? ok() : fail("That video didn't load. Try again, or try a different clip.")), 25000);
+    });
+  }
   const vidCache = {};
-  const loadVid = (src) => src ? (vidCache[src] ||= new Promise((res) => { const v = document.createElement("video"); v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.crossOrigin = "anonymous"; v.preload = "auto"; let ok = false; const fin = (r) => { if (!ok) { ok = true; res(r); } }; v.oncanplay = () => fin(v); v.onerror = () => fin(null); setTimeout(() => fin(v.readyState >= 2 ? v : null), 8000); v.src = src; v.load(); })) : Promise.resolve(null);
+  const loadVid = (src) => src ? (vidCache[src] ||= prepVideo(src).catch(() => null)) : Promise.resolve(null);
   const coverDraw = (x, el, w, h) => { const iw = el.videoWidth || el.width || el.displayWidth, ih = el.videoHeight || el.height || el.displayHeight; if (!iw || !ih) return; const sc = Math.max(w / iw, h / ih); x.drawImage(el, (w - iw * sc) / 2, (h - ih * sc) / 2, iw * sc, ih * sc); };
   const fontsReady = () => Promise.all(["400 200px Anton", "700 40px Outfit", "800 40px Outfit", "600 30px Outfit"].map((f) => document.fonts.load(f))).catch(() => {});
   const F = (w, s) => `${w} ${s}px Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
@@ -121,11 +140,12 @@
       drawFrame = (t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 720, 900); };
       cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
     } else {
-      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(file);
-      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("This video format won't play here. Try an MP4.")); setTimeout(() => rej(new Error("That video took too long to load.")), 15000); });
-      len = Math.min(DUR, v.duration || DUR); v.loop = true; await v.play().catch(() => {});
+      const url = URL.createObjectURL(file);
+      const v = await prepVideo(url);
+      v.currentTime = 0; await v.play().catch(() => {});
+      len = Math.min(DUR, isFinite(v.duration) && v.duration > 0 ? v.duration : DUR);
       drawFrame = () => coverDraw(x, v, 720, 900);
-      cleanup = () => { v.pause(); URL.revokeObjectURL(v.src); };
+      cleanup = () => { v.pause(); v.remove(); URL.revokeObjectURL(url); };
     }
     if (!mime) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
     x.fillStyle = "#000"; x.fillRect(0, 0, 720, 900); drawFrame(0);
