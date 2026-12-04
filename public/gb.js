@@ -8,7 +8,9 @@
   let S = null, render = () => {};
   // Inside Discord (an Activity), Discord logs people in automatically and we send the session in a header.
   GB.inDiscord = new URLSearchParams(location.search).has("frame_id");
-  let session = null;
+  // The login is also kept on the device, so phones and the Discord app stay logged in.
+  let session = (() => { try { const h = new URLSearchParams(location.hash.slice(1)).get("k"); if (h) { localStorage.setItem("gb_key", h); history.replaceState(null, "", location.pathname + location.search); } return localStorage.getItem("gb_key"); } catch (e) { return null; } })();
+  const keep = (k) => { session = k; store.set("gb_key", k); };
   const hdr = () => (session ? { "x-gb-key": session } : {});
   const clog = (step, msg) => fetch("api/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, msg: String(msg).slice(0, 300) }) }).catch(() => {});
   async function discordLogin() {
@@ -16,7 +18,7 @@
     try {
       const cfg = await (await fetch("api/config")).json();
       step = "import-sdk";
-      const { DiscordSDK } = await import("/sdk.mjs");
+      const { DiscordSDK } = await import("/discord-sdk.mjs");
       step = "ready";
       const sdk = new DiscordSDK(cfg.clientId);
       await sdk.ready();
@@ -25,7 +27,7 @@
       step = "token";
       const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
       if (!r.key) throw new Error(r.error || "login failed");
-      session = r.key;
+      keep(r.key);
       step = "authenticate";
       await sdk.commands.authenticate({ access_token: r.access_token });
       clog("ok", "logged in");
@@ -109,7 +111,12 @@
   }
   GB.start = async (fn) => {
     render = fn;
-    if (GB.inDiscord) await discordLogin();
+    if (GB.inDiscord) {
+      // Already logged in on this device? Skip Discord's login step.
+      let ok = false;
+      if (session) { try { const j = await (await fetch("api/state", { headers: hdr() })).json(); ok = !!j.me; } catch (e) {} }
+      if (!ok) await discordLogin();
+    }
     const q = new URLSearchParams(location.search);
     if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname); }
     if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname); }
@@ -265,7 +272,7 @@
         if (a === "addrule") { const i = el.querySelector("#gbNew"); const v = i.value.trim(); if (!v) return i.focus(); if (me.rules.length >= 20) return GB.toast("Max 20 rules.", true); me.rules.push(v); saveRules(me); refresh(); el.querySelector("#gbNew").focus(); return; }
         if (a === "proof") return GB.uploadProof();
         if (a === "recap") return GB.showRecap(me);
-        if (a === "logout") { if (GB.demo) { S.me = null; store.set("gb_demo_me", null); } else { await api("logout"); session = null; S.me = null; } render(S); return refresh(); }
+        if (a === "logout") { if (GB.demo) { S.me = null; store.set("gb_demo_me", null); } else { await api("logout"); keep(null); S.me = null; } render(S); return refresh(); }
       }));
       const t = el.querySelector("#gbTitle"), p = el.querySelector("#gbPnl");
       [t, p].forEach((i) => i && (i.oninput = () => { const d = draftGet(); d.title = t.value; d.pnl = p.value; draftSet(d); }));
@@ -330,19 +337,35 @@
     document.getElementById("gbRcB").onclick = () => GB.showRecap(m);
     const e = document.getElementById("gbEdB"); e && (e.onclick = () => { closeModal(); drawer.open(); });
   };
+  // Save an image so it works on phones: share sheet first (has "Save Image"), then a real link, then a download.
+  GB.saveImage = async (dataUrl, name) => {
+    const blob = await (await fetch(dataUrl)).blob();
+    const file = new File([blob], name, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    if (!GB.demo) {
+      try { const r = await api("recap-image", { image: dataUrl }); const w = window.open(r.url, "_blank"); if (!w) location.href = r.url; return; } catch (e) {}
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  };
+  function cardUI(url, alt, name) {
+    document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(alt)}"><button class="gb-btn gb-wide" id="gbSaveImg">Save image</button><p class="gb-mut gb-sm">On a phone, tap Save image, then choose "Save Image" or "Save to Photos".</p>`;
+    document.getElementById("gbSaveImg").onclick = async () => { const b = document.getElementById("gbSaveImg"); b.textContent = "Opening…"; try { await GB.saveImage(url, name); } finally { b.textContent = "Save image"; } };
+  }
   GB.showGroupRecap = async () => {
     if (!GB.groupRecap) return;
     modal(`<h3 class="gb-h">Crew recap card</h3><p class="gb-mut">Everyone on one card, story-sized. Post it to the group or your story.</p><div class="gb-rc" id="gbRc"><span class="gb-mut">Making the card…</span></div>`);
     try {
       const url = await GB.groupRecap();
-      document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="Crew recap card"><a class="gb-btn gb-wide" href="${url}" download="crew-recap-day-${S.round.day}.png">Download image</a><p class="gb-mut gb-sm">On a phone, press and hold the image to save it.</p>`;
+      cardUI(url, "Crew recap card", `crew-recap-day-${S.round.day}.png`);
     } catch (e) { document.getElementById("gbRc").innerHTML = `<p class="gb-err">Couldn't make the card.</p>`; }
   };
   GB.showRecap = async (m) => {
     modal(`<h3 class="gb-h">${esc(m.name)}'s recap card</h3><p class="gb-mut">Story-sized (1080×1920). Save it and post it.</p><div class="gb-rc" id="gbRc"><span class="gb-mut">Making your card…</span></div>`);
     try {
       const url = await GB.recap(m);
-      document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(m.name)} recap card"><a class="gb-btn gb-wide" href="${url}" download="${esc(m.name)}-recap.png">Download image</a><p class="gb-mut gb-sm">On a phone, press and hold the image to save it.</p>`;
+      cardUI(url, m.name + " recap card", `${m.name.replace(/[^\w-]/g, "")}-recap.png`);
     } catch (e) { document.getElementById("gbRc").innerHTML = `<p class="gb-err">Couldn't make the card.</p>`; }
   };
 })();
