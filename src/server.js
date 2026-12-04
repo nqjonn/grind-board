@@ -235,6 +235,17 @@ app.post("/api/card-bg", (req, res) => {
   u.cardBg = file; S.save();
   res.json({ url: "uploads/" + file });
 });
+app.post("/api/card-vid", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const m = /^data:video\/(mp4|webm)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");
+  if (!m) return res.status(400).json({ error: "Couldn't save that video." });
+  const buf = Buffer.from(m[3], "base64");
+  if (buf.length > 11 * 1024 * 1024) return res.status(400).json({ error: "That video is too big." });
+  const file = `${Date.now()}-vid-${u.id}.${m[1]}`;
+  fs.writeFileSync(path.join(S.UPLOADS, file), buf);
+  u.cardVid = file; S.save();
+  res.json({ url: "uploads/" + file });
+});
 app.post("/api/card-media", (req, res) => {
   const u = auth(req, res); if (!u) return;
   const m = /^data:(video\/(mp4|webm)|image\/png)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");

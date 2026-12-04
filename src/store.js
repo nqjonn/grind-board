@@ -255,6 +255,7 @@ export function state(key) {
       color: u.color,
       avatar: u.photo ? "uploads/" + u.photo : u.avatar ? "av/" + u.id : null,
       cardBg: u.cardBg ? "uploads/" + u.cardBg : null,
+      cardVid: u.cardVid ? "uploads/" + u.cardVid : null,
       rules: u.rules,
       days: roundDates().map((d) => pctFor(u.id, d)),
       today: { done: getCheckin(u.id, t)?.done || [], result: getCheckin(u.id, t)?.result || null, pnl: getCheckin(u.id, t)?.pnl || "", title: getCheckin(u.id, t)?.note || "" },
