@@ -339,48 +339,44 @@
   };
   // ---------- P&L card (1080x1350): big glowing number, green when up, red when down ----------
   GB.pnlCard = async (m, t) => {
-    const T = GB.recapTheme, H = T.head || "Inter", B = T.body || H, R = S.round;
-    await Promise.all([document.fonts.load(`800 120px ${H}`), document.fonts.load(`600 40px ${B}`)]).catch(() => {});
+    const T = GB.recapTheme, B = T.body || "Outfit", R = S.round;
+    await Promise.all([document.fonts.load("400 200px Anton"), document.fonts.load(`700 40px ${B}`), document.fonts.load(`800 40px ${B}`)]).catch(() => {});
     const W = 1080, Ht = 1350, c = document.createElement("canvas"); c.width = W; c.height = Ht; const x = c.getContext("2d");
-    const f = (w, s, fam = H) => `${w} ${s}px ${fam}, Inter, sans-serif`;
+    const f = (w, s) => `${w} ${s}px ${B}, Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
     const v = t ? t.pnlNum || 0 : GB.pnl(m);
     const res = t ? t.result : v > 0 ? "win" : v < 0 ? "loss" : "be";
-    const col = res === "win" ? "#2ee88a" : res === "loss" ? "#ff4d5e" : "#c9c9cf";
-    const glow = res === "win" ? "46,232,138" : res === "loss" ? "255,77,94" : "201,201,207";
-    // background: black card with a soft colored glow in the bottom-left, like a lit edge
+    const bg = res === "win" ? "#16c172" : res === "loss" ? "#f0414d" : "#3a3a40", glow = res === "win" ? "22,193,114" : res === "loss" ? "240,65,77" : "90,90,96";
+    // black background, brand on top
     x.fillStyle = "#000"; x.fillRect(0, 0, W, Ht);
-    x.save(); roundRect(x, 36, 36, W - 72, Ht - 72, 64); x.clip();
-    x.fillStyle = "#0a0a0b"; x.fillRect(0, 0, W, Ht);
-    let gr = x.createRadialGradient(80, Ht - 40, 0, 80, Ht - 40, 900); gr.addColorStop(0, `rgba(${glow},.42)`); gr.addColorStop(0.45, `rgba(${glow},.12)`); gr.addColorStop(1, `rgba(${glow},0)`); x.fillStyle = gr; x.fillRect(0, 0, W, Ht);
-    gr = x.createRadialGradient(W - 60, 60, 0, W - 60, 60, 600); gr.addColorStop(0, `rgba(${glow},.10)`); gr.addColorStop(1, `rgba(${glow},0)`); x.fillStyle = gr; x.fillRect(0, 0, W, Ht);
-    x.restore();
-    x.strokeStyle = "rgba(255,255,255,.09)"; x.lineWidth = 3; roundRect(x, 36, 36, W - 72, Ht - 72, 64); x.stroke();
-    // top row: brand + round
-    x.fillStyle = "#f4f4f5"; x.font = f(800, 38); x.fillText("🔥 Grind Board", 100, 140);
-    x.fillStyle = "#8b8b92"; x.font = f(600, 32, B); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 100, 140); x.textAlign = "left";
+    x.fillStyle = "#f4f4f5"; x.font = f(800, 38); x.fillText("🔥 Grind Board", 70, 112);
+    x.fillStyle = "#8b8b92"; x.font = f(600, 30); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
+    // the coloured tile, same as the site
+    const cx = 60, cy = 160, cw = W - 120, ch = 1020;
+    x.save(); x.shadowColor = `rgba(${glow},.55)`; x.shadowBlur = 90; x.shadowOffsetY = 30; x.fillStyle = bg; roundRect(x, cx, cy, cw, ch, 60); x.fill(); x.restore();
+    x.save(); roundRect(x, cx, cy, cw, ch, 60); x.clip(); const sh = x.createLinearGradient(0, cy, 0, cy + 200); sh.addColorStop(0, "rgba(255,255,255,.14)"); sh.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sh; x.fillRect(cx, cy, cw, 200); x.restore();
     // person
-    const ax = 160, ay = 290, ar = 60;
-    x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.fillStyle = "#1f1f23"; x.fill(); x.clip(); let ok = false;
+    const ax = cx + 110, ay = cy + 120, ar = 56;
+    x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.fillStyle = "rgba(0,0,0,.18)"; x.fill(); x.clip(); let ok = false;
     if (m.avatar) { try { const im = await new Promise((r2, j) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => r2(i); i.onerror = j; i.src = m.avatar; }); x.drawImage(im, ax - ar, ay - ar, ar * 2, ar * 2); ok = true; } catch (e) {} }
-    if (!ok) { x.fillStyle = "#fff"; x.font = f(800, 64); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 4); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
-    x.restore();
-    x.fillStyle = "#f4f4f5"; let s = 64; x.font = f(800, s); while (x.measureText(m.name).width > 700 && s > 30) { s -= 4; x.font = f(800, s); } x.fillText(m.name, 250, 285);
-    x.fillStyle = "#8b8b92"; x.font = f(600, 32, B); x.fillText(`🔥 ${GB.streak(m)}-day streak`, 250, 332);
+    if (!ok) { x.fillStyle = "#fff"; x.font = f(800, 56); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 3); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
+    x.restore(); x.strokeStyle = "#fff"; x.lineWidth = 5; x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.stroke();
+    x.fillStyle = "#fff"; let s = 58; x.font = f(800, s); while (x.measureText(m.name).width > 640 && s > 30) { s -= 4; x.font = f(800, s); } x.fillText(m.name, ax + 84, ay - 4);
+    x.fillStyle = "rgba(255,255,255,.85)"; x.font = f(700, 30); x.fillText(`🔥 ${GB.streak(m)}-day streak`, ax + 84, ay + 40);
     // label
-    x.fillStyle = "#d4d4d8"; x.font = f(700, 46, B);
     const label = t ? (t.title || (res === "win" ? "Win" : "Loss")) : "P&L this round";
-    let ls = 46; while (x.measureText(label).width > 880 && ls > 26) { ls -= 2; x.font = f(700, ls, B); } x.fillText(label, 100, 530);
-    // the big number (or WIN / LOSS when no amount was entered)
+    x.fillStyle = "#fff"; let ls = 48; x.font = f(700, ls); while (x.measureText(label).width > cw - 120 && ls > 26) { ls -= 2; x.font = f(700, ls); } x.fillText(label, cx + 56, cy + 380);
+    // the big number in Anton
     const big = t && !t.pnlNum ? (res === "win" ? "WIN" : res === "loss" ? "LOSS" : "BREAKEVEN") : GB.money(v);
-    let bs = 230; x.font = f(800, bs); while (x.measureText(big).width > 880 && bs > 80) { bs -= 6; x.font = f(800, bs); }
-    x.save(); x.shadowColor = `rgba(${glow},.75)`; x.shadowBlur = 70; x.fillStyle = col; x.fillText(big, 92, 800); x.shadowBlur = 25; x.fillText(big, 92, 800); x.restore();
-    // pill (W / L) for a single trade
-    if (t) { const pt = res === "win" ? "W" : res === "loss" ? "L" : "BE", pw = 120; x.fillStyle = `rgba(${glow},.16)`; roundRect(x, 100, 870, pw, 72, 36); x.fill(); x.strokeStyle = `rgba(${glow},.5)`; x.lineWidth = 2; x.stroke(); x.fillStyle = col; x.font = f(800, 40); x.textAlign = "center"; x.fillText(pt, 100 + pw / 2, 920); x.textAlign = "left"; }
-    // bottom stats
+    let bs = 300; x.font = A(bs); while (x.measureText(big).width > cw - 110 && bs > 90) { bs -= 8; x.font = A(bs); }
+    x.fillStyle = "#fff"; x.fillText(big, cx + 50, cy + 400 + bs * 0.98);
+    // W / L pill
+    if (t) { const pt = res === "win" ? "W" : res === "loss" ? "L" : "BE", pw = 120, py = cy + 440 + bs; x.fillStyle = "#fff"; roundRect(x, cx + 56, py, pw, 72, 36); x.fill(); x.fillStyle = bg; x.font = f(800, 40); x.textAlign = "center"; x.fillText(pt, cx + 56 + pw / 2, py + 50); x.textAlign = "left"; }
+    // stats line at the bottom of the tile
     const rc = GB.rec(m), wl = `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`;
-    x.fillStyle = "#e4e4e7"; x.font = f(700, 38, B); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, 100, 1180);
-    x.fillStyle = "#6b6b72"; x.font = f(600, 30, B); x.fillText(t ? wl : "NqJonn's Community", 100, 1236);
-    if (t) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - 100, 1236); x.textAlign = "left"; }
+    x.fillStyle = "#fff"; x.font = f(700, 38); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, cx + 56, cy + ch - 70);
+    // footer under the tile
+    x.fillStyle = "#6b6b72"; x.font = f(600, 30); if (t) x.fillText(wl, 70, 1262);
+    x.textAlign = t ? "right" : "center"; x.fillText("NqJonn's Community", t ? W - 70 : W / 2, 1262); x.textAlign = "left";
     return c.toDataURL("image/png");
   };
   GB.showPnlCard = async (m, t) => {
