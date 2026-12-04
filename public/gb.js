@@ -256,11 +256,11 @@
       }
       const d = draftGet(), p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day);
       return `<div class="gb-drh">${GB.avatar(me, 44)}<div><h3 class="gb-h">${esc(me.name)}${GB.flame(me)}</h3><span class="gb-save" id="gbSave" data-s="0">All changes saved ✓</span></div><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
-        <section class="gb-sec"><div class="gb-row"><h4>Today's rules</h4><b class="gb-pc ${p === 100 ? "full" : ""}">${me.today.done.length}/${me.rules.length} · ${p}%</b></div>
+        <section class="gb-sec" id="gbSecRules"><div class="gb-row"><h4>Today's rules</h4><b class="gb-pc ${p === 100 ? "full" : ""}">${me.today.done.length}/${me.rules.length} · ${p}%</b></div>
           <p class="gb-mut gb-sm">Tap what you followed. A losing trade doesn't count against you, only your rules do.</p>
           ${me.rules.length ? me.rules.map((r, k) => `<button class="gb-rule ${me.today.done.includes(k) ? "y" : ""}" data-a="tick" data-k="${k}"><span class="gb-ck">✓</span>${esc(r)}</button>`).join("") : `<p class="gb-mut">No rules yet. Add some below.</p>`}
         </section>
-        <section class="gb-sec"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
+        <section class="gb-sec" id="gbSecLog"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
           <input class="gb-in" id="gbTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title || "")}">
           <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-a="res" data-r="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
           <input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 or -120 (optional)" value="${esc(d.pnl || "")}">
@@ -324,9 +324,24 @@
       const av = el.querySelector("#gbAv");
       av && (av.onchange = async () => { const f = av.files[0]; if (!f) return; const url = await GB.shrink(f, 400); try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
     }
-    return { open() { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.(); }, close, refresh, isOpen: () => open };
+    return { open(focus) { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
+      if (focus) setTimeout(() => { const sec = el.querySelector(focus === "log" ? "#gbSecLog" : "#gbSecRules"); if (sec) el.scrollTop = sec.offsetTop - 12; if (focus === "log") el.querySelector("#gbTitle")?.focus({ preventScroll: true }); }, 60); }, close, refresh, isOpen: () => open };
   })();
-  GB.openProfile = () => drawer.open();
+  GB.openProfile = (focus) => drawer.open(typeof focus === "string" ? focus : undefined);
+  // The + in the menu: one sheet with the two things you do every day.
+  GB.quick = () => {
+    const me = GB.me(); if (!me) return drawer.open();
+    const old = document.querySelector(".gb-qs"); if (old) old.remove();
+    const w = document.createElement("div"); w.className = "gb-qs";
+    const p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day).length;
+    w.innerHTML = `<div class="gb-qsbg"></div><div class="gb-qsin" role="dialog" aria-label="Quick add"><i class="gb-qsgrab"></i>
+      <button class="gb-qsb g" data-q="log"><span class="ic">＋</span><span>Log a trade<small>${today ? today + " logged today" : "Win, loss or break-even. Posts to Discord."}</small></span></button>
+      <button class="gb-qsb" data-q="rules"><span class="ic">✓</span><span>Check off today's rules<small>${me.rules.length ? `${me.today.done.length} of ${me.rules.length} done · ${p}%` : "Add your rules first"}</small></span></button></div>`;
+    document.body.append(w); requestAnimationFrame(() => w.classList.add("on"));
+    const shut = () => { w.classList.remove("on"); setTimeout(() => w.remove(), 250); };
+    w.querySelector(".gb-qsbg").onclick = shut;
+    w.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { shut(); drawer.open(b.dataset.q); }));
+  };
 
   // ---------- shareable recap card (1080x1920, Instagram Story size) ----------
   GB.recapTheme = { bg: "#0d0d10", ink: "#ffffff", mut: "#9aa0ad", acc: "#ff5a1f", good: "#16c172", bad: "#ff3d57", part: "#ffb800", emp: "#24262d", head: "Inter", body: "Inter", panel: "rgba(255,255,255,.06)" };
