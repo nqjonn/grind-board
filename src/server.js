@@ -218,9 +218,9 @@ app.post("/api/avatar", (req, res) => {
 
 // DESIGN picks the live look: noir (black), rings, broadcast or tape. Without it, "/" shows the design picker.
 const DESIGN = (process.env.DESIGN || "").toLowerCase();
-if (["broadcast", "tape", "rings", "noir"].includes(DESIGN)) app.get("/", (req, res) => res.sendFile(path.join(here, "..", "public", DESIGN + ".html")));
+if (["broadcast", "tape", "rings", "noir"].includes(DESIGN)) app.get("/", (req, res) => { res.setHeader("Cache-Control", "no-cache"); res.sendFile(path.join(here, "..", "public", DESIGN + ".html")); });
 app.use("/uploads", express.static(S.UPLOADS, { maxAge: "7d" }));
-app.use(express.static(path.join(here, "..", "public"), { setHeaders: (r, f) => { if (f.endsWith(".mjs")) r.setHeader("Content-Type", "text/javascript"); } }));
+app.use(express.static(path.join(here, "..", "public"), { setHeaders: (r, f) => { if (f.endsWith(".mjs")) r.setHeader("Content-Type", "text/javascript"); if (/\.(html|js|mjs|css)$/.test(f)) r.setHeader("Cache-Control", "no-cache"); } }));
 
 export function startServer() {
   const port = Number(process.env.PORT || 3000);
