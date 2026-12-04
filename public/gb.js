@@ -107,6 +107,7 @@
     if (!r.ok) throw new Error(j.error || "Couldn't save. Check your connection.");
     return j;
   }
+  GB.api = (path, body) => (GB.demo ? Promise.resolve({ demo: true }) : api(path, body));
   GB.start = async (fn) => {
     render = fn;
     // Inside Discord, always ask Discord who's logged in (silent after the first approval), so switching accounts works.
