@@ -213,7 +213,7 @@ app.post("/api/avatar", (req, res) => {
 const DESIGN = (process.env.DESIGN || "").toLowerCase();
 if (["broadcast", "tape", "rings", "noir"].includes(DESIGN)) app.get("/", (req, res) => res.sendFile(path.join(here, "..", "public", DESIGN + ".html")));
 app.use("/uploads", express.static(S.UPLOADS, { maxAge: "7d" }));
-app.use(express.static(path.join(here, "..", "public")));
+app.use(express.static(path.join(here, "..", "public"), { setHeaders: (r, f) => { if (f.endsWith(".mjs")) r.setHeader("Content-Type", "text/javascript"); } }));
 
 export function startServer() {
   const port = Number(process.env.PORT || 3000);
