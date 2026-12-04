@@ -10,7 +10,7 @@
 </style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="gb.css?v=19">
+<link rel="stylesheet" href="gb.css?v=20">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -92,7 +92,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <header class="wrap head">
   <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Grind Board</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#5c5c62" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
-    <div class="track" id="track"></div><div class="mkt" id="mkt" aria-live="off"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
+    <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
   <div class="t rv" style="transition-delay:.16s"><h3 style="font-size:18px;margin-bottom:6px">Live</h3><div class="feedt" id="feed"></div></div>
 </header>
@@ -269,7 +269,7 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
 
-<script src="gb.js?v=13"></script>
+<script src="gb.js?v=14"></script>
 <script src="gb-cards.js?v=19"></script>
 <script>
 {
@@ -332,10 +332,6 @@ function drawTape(){const el=$("tape"),items=GB.tape();if(!items.length){el.hidd
  const k=items.map(x=>x.t.id).join();if(k===tapeKey)return;tapeKey=k;el.hidden=false;
  const one=items.map(({m,t})=>{const v=t.pnlNum,c=t.result==="win"?"up":t.result==="loss"?"dn":"be",a=t.result==="win"?"▲":t.result==="loss"?"▼":"●";return `<span class="ti"><b>${E(m.name)}</b><em class="${c}">${v!=null?GB.money(v):t.result==="win"?"WIN":t.result==="loss"?"LOSS":"BE"} ${a}</em><span>${E(t.title||"")}</span></span>`}).join("");
  const inn=$("tapeIn");inn.innerHTML=one+one;inn.style.animationDuration=Math.max(18,items.length*4.5)+"s"}
-function tickMkt(){const k=GB.market(),el=$("mkt");if(!el)return;
- const L={open:["Market open","closes in"],pre:["Pre-market","NY open in"],closed:["Market closed","NY open in"]}[k.state];
- el.className="mkt "+k.state;el.innerHTML=`<span class="mk-st"><i></i>${L[0]}</span><span class="mk-cd"><small>${L[1]}</small>${GB.hms(k.left)}</span>`}
-tickMkt();setInterval(tickMkt,1000);
 function drawStats(){const me=GB.me(),R=S.round;
  if(!me){$("statsSub").textContent="Log in to see your numbers";$("statsBody").innerHTML=`<div class="t lgin"><span class="mut">Log in with Discord to see your stats for this round and all time.</span><button class="ab" id="stLog">Log in</button></div>`;$("stLog").onclick=GB.openProfile;return}
  const x=AT(me),since=me.allTime?.since;

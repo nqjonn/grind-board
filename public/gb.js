@@ -75,17 +75,6 @@
     if (worst && worst.r < 50) out.push({ up: false, t: `When you feel ${GB.MOODS[worst.k][1].toLowerCase()} ${GB.MOODS[worst.k][0]} you only win <b>${worst.r}%</b>.` });
     return { n: g.length, out };
   };
-  // NY session clock (Eastern time, weekdays 9:30 to 4:00).
-  GB.market = (now = new Date()) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now).map((x) => [x.type, x.value]));
-    const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday), sec = +p.hour * 3600 + +p.minute * 60 + +p.second;
-    const O = 9.5 * 3600, C = 16 * 3600, wk = wd >= 1 && wd <= 5;
-    if (wk && sec >= O && sec < C) return { state: "open", left: C - sec };
-    if (wk && sec < O) return { state: "pre", left: O - sec };
-    let days = 1; while (true) { const d = (wd + days) % 7; if (d >= 1 && d <= 5) break; days++; }
-    return { state: "closed", left: days * 86400 - sec + O };
-  };
-  GB.hms = (s) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h > 23 ? Math.floor(h / 24) + "d " + (h % 24) + "h " + String(m).padStart(2, "0") + "m" : [h, m, x].map((v) => String(v).padStart(2, "0")).join(":")); };
   // Recent trades for the ticker, newest first.
   GB.tape = (n = 14) => S.members.flatMap((m) => (m.trades || []).map((t) => ({ m, t }))).sort((a, b) => b.t.at - a.t.at).slice(0, n);
 
