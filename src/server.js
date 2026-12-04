@@ -12,7 +12,7 @@ import { announce, announceJoin, postProofFromWeb, postResult, isOwner, clearCha
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "15mb" }));
+app.use(express.json({ limit: "30mb" }));
 
 const DASH = (process.env.DASHBOARD_URL || "").replace(/\/$/, "");
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -240,7 +240,7 @@ app.post("/api/card-vid", (req, res) => {
   const m = /^data:video\/(mp4|webm)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");
   if (!m) return res.status(400).json({ error: "Couldn't save that video." });
   const buf = Buffer.from(m[3], "base64");
-  if (buf.length > 11 * 1024 * 1024) return res.status(400).json({ error: "That video is too big." });
+  if (buf.length > 20 * 1024 * 1024) return res.status(400).json({ error: "That video is too big." });
   const file = `${Date.now()}-vid-${u.id}.${m[1]}`;
   fs.writeFileSync(path.join(S.UPLOADS, file), buf);
   u.cardVid = file; S.save();
@@ -256,10 +256,44 @@ app.post("/api/card-media", (req, res) => {
   const m = /^data:(video\/(mp4|webm)|image\/png)(;[^,]*)?;base64,(.+)$/.exec(req.body.data || "");
   if (!m) return res.status(400).json({ error: "Couldn't save that file." });
   const buf = Buffer.from(m[4], "base64");
-  if (buf.length > 12 * 1024 * 1024) return res.status(400).json({ error: "That file is too big." });
+  if (buf.length > 20 * 1024 * 1024) return res.status(400).json({ error: "That file is too big." });
   const file = `${Date.now()}-card-${u.id}.${m[2] || "png"}`;
   fs.writeFileSync(path.join(S.UPLOADS, file), buf);
   res.json({ url: "/uploads/" + file, full: DASH + "/uploads/" + file });
+});
+
+// Save page: opened in the phone's browser from Discord. One big button saves the card straight to Photos.
+const okFile = (f) => /^[\w.-]+\.(png|jpg|mp4|webm)$/.test(f || "") && fs.existsSync(path.join(S.UPLOADS, f));
+app.get("/dl/:f", (req, res) => {
+  const f = req.params.f; if (!okFile(f)) return res.status(404).send("Not found");
+  res.download(path.join(S.UPLOADS, f), "grind-board-" + f.replace(/^\d+-/, ""));
+});
+app.get("/save", (req, res) => {
+  const f = String(req.query.f || ""); if (!okFile(f)) return res.status(404).send("This card has expired. Make it again in the Grind Board.");
+  const vid = /\.(mp4|webm)$/.test(f), src = "/uploads/" + f, type = vid ? (f.endsWith(".mp4") ? "video/mp4" : "video/webm") : f.endsWith(".jpg") ? "image/jpeg" : "image/png";
+  const name = "grind-board-" + f.replace(/^\d+-/, "");
+  res.setHeader("Cache-Control", "no-store");
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Save your card</title>
+<style>@font-face{font-family:Anton;src:url(/fonts/Anton-Regular.ttf)}*{box-sizing:border-box}html,body{margin:0;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;min-height:100%}
+main{max-width:460px;margin:0 auto;padding:20px 18px 40px;display:flex;flex-direction:column;align-items:center;gap:16px}
+h1{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.02em;font-size:26px;margin:4px 0 0}
+.m{width:100%;max-height:62vh;object-fit:contain;border-radius:18px;background:#0b0b0c;box-shadow:0 0 60px rgba(34,197,94,.18)}
+button,a.b{display:block;width:100%;padding:17px;border-radius:14px;border:0;font-size:17px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
+#save{background:#22c55e;color:#000}#save[disabled]{opacity:.6}a.b{background:#18181b;color:#fff}
+p{color:#8b8b92;font-size:14px;line-height:1.45;text-align:center;margin:0}</style></head><body><main>
+<h1>SAVE YOUR CARD</h1>
+${vid ? `<video class="m" src="${src}" autoplay muted loop playsinline controls></video>` : `<img class="m" src="${src}" alt="Your P&L card">`}
+<button id="save" disabled>Loading…</button>
+<a class="b" href="/dl/${f}" download="${name}">Download file</a>
+<p id="tip">Tap <b>Save</b>, then pick <b>${vid ? "Save Video" : "Save Image"}</b>. It goes straight to your Photos at full quality.</p>
+</main><script>
+let file; const b=document.getElementById("save");
+fetch("${src}").then(r=>r.blob()).then(bl=>{file=new File([bl],"${name}",{type:"${type}"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){b.disabled=false;b.textContent="${vid ? "Save video" : "Save image"}";}
+  else{b.remove();document.getElementById("tip").innerHTML="Tap <b>Download file</b>. ${vid ? "It saves to your phone at full quality." : "Or press and hold the image, then tap Save."}";}
+}).catch(()=>{b.textContent="Try Download file below";});
+b.onclick=()=>{navigator.share({files:[file]}).catch(e=>{if(e.name!=="AbortError")location.href="/dl/${f}";});};
+</script></body></html>`);
 });
 
 app.post("/api/notify", (req, res) => {
