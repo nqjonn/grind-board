@@ -29,7 +29,7 @@ async function channel(kind = "channelId") {
 const RES = {
   win: { emoji: "🟢", label: "Win", color: GREEN, ch: "winsChannelId" },
   loss: { emoji: "🔴", label: "Loss", color: 0xff3b5c, ch: "lossesChannelId" },
-  be: { emoji: "⚪", label: "Break-even", color: 0x9b9ba6, ch: "channelId" },
+  be: { emoji: "⚪", label: "Break-even", color: 0x9b9ba6, ch: "breakevenChannelId" },
   none: { emoji: "💤", label: "No trades", color: 0x9b9ba6, ch: null },
 };
 const resultRow = () => row(
@@ -40,6 +40,7 @@ const resultRow = () => row(
 
 const WIN_LINES = ["Green day. Rules followed, money made 💰", "Discipline pays 📈", "That's how it's done 🔥", "Followed the plan, got paid 🧠", "Another one in the bag 💪"];
 const LOSS_LINES = ["Red day, but rules > results 🛡️", "Took the L the right way. Back tomorrow 💯", "Losses are tuition. Lesson logged 📓", "Small loss, plan followed. That's a win long term 🧱", "Stopped out, not knocked out 🥊"];
+const BE_LINES = ["Scratched it. Capital protected 🛡️", "Flat, but the plan was followed 📏", "No damage done. Patience pays ⏳", "Break-even is a skill too 🧠"];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // Post a win or loss to the right channel.
@@ -57,7 +58,7 @@ export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
     .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
     .setTitle(`${R.emoji} ${R.label.toUpperCase()}${title ? ` · ${title}` : ""}${pnl ? `  ${pnl}` : ""}`)
     .setDescription(
-      `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : "Flat day."}` +
+      `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : pick(BE_LINES)}` +
       `\n\nRules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
   const msg = { embeds: [e], allowedMentions: { users: [] } };
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
@@ -201,6 +202,7 @@ export const commands = [
     .addChannelOption((o) => o.setName("channel").setDescription("Where the bot posts").addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addChannelOption((o) => o.setName("wins_channel").setDescription("Where wins get posted").addChannelTypes(ChannelType.GuildText))
     .addChannelOption((o) => o.setName("losses_channel").setDescription("Where losses get posted").addChannelTypes(ChannelType.GuildText))
+    .addChannelOption((o) => o.setName("breakeven_channel").setDescription("Where break-even trades get posted").addChannelTypes(ChannelType.GuildText))
     .addStringOption((o) => timeOpt(o, "checkin_time", "Daily check-in ping"))
     .addStringOption((o) => timeOpt(o, "board_time", "Evening group board")),
   new SlashCommandBuilder().setName("newround").setDescription("Admin: end this round and start a new one today")
@@ -278,8 +280,10 @@ async function onCommand(i) {
       const wc = i.options.getChannel("wins_channel"), lc = i.options.getChannel("losses_channel");
       if (wc) c.winsChannelId = wc.id;
       if (lc) c.lossesChannelId = lc.id;
+      const bc = i.options.getChannel("breakeven_channel");
+      if (bc) c.breakevenChannelId = bc.id;
       S.save(); schedule();
-      return eph(`Set. Posts go to <#${c.channelId}>. Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).${c.winsChannelId ? ` Wins → <#${c.winsChannelId}>.` : ""}${c.lossesChannelId ? ` Losses → <#${c.lossesChannelId}>.` : ""}`);
+      return eph(`Set. Posts go to <#${c.channelId}>. Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).${c.winsChannelId ? ` Wins → <#${c.winsChannelId}>.` : ""}${c.lossesChannelId ? ` Losses → <#${c.lossesChannelId}>.` : ""}${c.breakevenChannelId ? ` Break-even → <#${c.breakevenChannelId}>.` : ""}`);
     }
     case "newround": {
       const r = S.startNewRound();
@@ -357,7 +361,7 @@ export async function isOwner(uid) {
 }
 export async function clearChannels() {
   const c = S.data().config, out = {};
-  for (const id of [...new Set([c.channelId, c.winsChannelId, c.lossesChannelId].filter(Boolean))]) {
+  for (const id of [...new Set([c.channelId, c.winsChannelId, c.lossesChannelId, c.breakevenChannelId].filter(Boolean))]) {
     let removed = 0, kept = 0;
     try {
       const ch = await client.channels.fetch(id);

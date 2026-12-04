@@ -17,6 +17,7 @@ const blank = () => ({
     channelId: process.env.CHANNEL_ID || null,
     winsChannelId: process.env.WINS_CHANNEL_ID || null,
     lossesChannelId: process.env.LOSSES_CHANNEL_ID || null,
+    breakevenChannelId: process.env.BREAKEVEN_CHANNEL_ID || null,
     checkinTime: process.env.CHECKIN_TIME || "15:30",
     boardTime: process.env.BOARD_TIME || "21:00",
     tz: process.env.TIMEZONE || "America/Chicago",
