@@ -13,15 +13,13 @@
   const keep = (k) => { session = k; store.set("gb_key", k); };
   const hdr = () => (session ? { "x-gb-key": session } : {});
   const clog = (step, msg) => fetch("api/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, msg: String(msg).slice(0, 300) }) }).catch(() => {});
+  let sdkP = null;
+  const getSdk = () => (sdkP ||= (async () => { const cfg = await (await fetch("api/config")).json(); const { DiscordSDK } = await import("/discord-sdk.mjs"); const sdk = new DiscordSDK(cfg.clientId); await sdk.ready(); return { sdk, cfg }; })());
   async function discordLogin() {
     let step = "config";
     try {
-      const cfg = await (await fetch("api/config")).json();
       step = "import-sdk";
-      const { DiscordSDK } = await import("/discord-sdk.mjs");
-      step = "ready";
-      const sdk = new DiscordSDK(cfg.clientId);
-      await sdk.ready();
+      const { sdk, cfg } = await getSdk();
       step = "authorize";
       const { code } = await sdk.commands.authorize({ client_id: cfg.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify", "guilds.members.read"] });
       step = "token";
@@ -345,12 +343,18 @@
       try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === "AbortError") return; }
     }
     if (!GB.demo) {
-      try { const r = await api("recap-image", { image: dataUrl }); const w = window.open(r.url, "_blank"); if (!w) location.href = r.url; return; } catch (e) {}
+      try {
+        const r = await api("recap-image", { image: dataUrl });
+        // Inside Discord: open the image in the phone's browser, where press-and-hold saves it. Never leave the Activity.
+        if (GB.inDiscord) { const { sdk } = await getSdk(); await sdk.commands.openExternalLink({ url: r.full }); return; }
+        if (window.open(r.full, "_blank")) return;
+      } catch (e) { console.error("save image", e); if (GB.inDiscord) { GB.toast("Couldn't open the image. Try again.", true); return; } }
     }
+    if (GB.inDiscord) return;
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   };
   function cardUI(url, alt, name) {
-    document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(alt)}"><button class="gb-btn gb-wide" id="gbSaveImg">Save image</button><p class="gb-mut gb-sm">On a phone, tap Save image, then choose "Save Image" or "Save to Photos".</p>`;
+    document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(alt)}"><button class="gb-btn gb-wide" id="gbSaveImg">Save image</button><p class="gb-mut gb-sm">${GB.inDiscord ? "Opens the image in your browser. Press and hold it, then tap Save to Photos." : 'On a phone, tap Save image, then choose "Save Image" or "Save to Photos".'}</p>`;
     document.getElementById("gbSaveImg").onclick = async () => { const b = document.getElementById("gbSaveImg"); b.textContent = "Opening…"; try { await GB.saveImage(url, name); } finally { b.textContent = "Save image"; } };
   }
   GB.showGroupRecap = async () => {
