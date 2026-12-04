@@ -10,18 +10,26 @@
   GB.inDiscord = new URLSearchParams(location.search).has("frame_id");
   let session = null;
   const hdr = () => (session ? { "x-gb-key": session } : {});
+  const clog = (step, msg) => fetch("api/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, msg: String(msg).slice(0, 300) }) }).catch(() => {});
   async function discordLogin() {
+    let step = "config";
     try {
       const cfg = await (await fetch("api/config")).json();
+      step = "import-sdk";
       const { DiscordSDK } = await import("/sdk.mjs");
+      step = "ready";
       const sdk = new DiscordSDK(cfg.clientId);
       await sdk.ready();
+      step = "authorize";
       const { code } = await sdk.commands.authorize({ client_id: cfg.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify", "guilds.members.read"] });
+      step = "token";
       const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
       if (!r.key) throw new Error(r.error || "login failed");
       session = r.key;
+      step = "authenticate";
       await sdk.commands.authenticate({ access_token: r.access_token });
-    } catch (e) { console.error("Discord login", e); }
+      clog("ok", "logged in");
+    } catch (e) { console.error("Discord login", e); clog(step, e && (e.message || JSON.stringify(e))); }
   }
   GB.demo = false;
 
