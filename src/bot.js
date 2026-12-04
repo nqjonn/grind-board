@@ -114,15 +114,23 @@ function checklist(u) {
   return { embeds: [embed], components: rows };
 }
 
-// Post to the channel when someone finishes (only when their score goes up).
+// One check-in post per person per day. It's replaced whenever their score changes,
+// so Discord always shows where they're at (partial days too, not just perfect ones).
+async function takeDown(c, uid) {
+  S.unfeed(`c:${S.today()}:${uid}`); S.unfeed(`p:${S.today()}:${uid}`);
+  if (c.pmsg && c.pch) { try { const ch = await client.channels.fetch(c.pch); await ch.messages.delete(c.pmsg); } catch (e) { console.error("checkin unpost", e.message); } }
+  c.pmsg = c.pch = null;
+}
 export async function announce(uid) {
   const u = S.data().users[uid];
   const c = S.getCheckin(uid);
   if (!u || !c) return;
   const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
-  if (pct <= c.posted) return;
+  if (pct === c.posted) return;
+  await takeDown(c, uid);
+  if (!c.done.length) { c.posted = -1; S.save(); return; }
   c.posted = pct; S.save();
-  S.feed(uid, pct === 100 ? `hit ${c.done.length}/${c.total} · perfect day 🔥` : `checked in ${c.done.length}/${c.total}`, pct === 100 ? `p:${S.today()}:${uid}` : undefined);
+  S.feed(uid, pct === 100 ? `hit ${c.done.length}/${c.total} · perfect day 🔥` : `checked in ${c.done.length}/${c.total}`, `c:${S.today()}:${uid}`);
   const ch = await channel();
   if (!ch) return;
   const missed = u.rules.filter((_, i) => !c.done.includes(i));
@@ -134,18 +142,19 @@ export async function announce(uid) {
       `\n\`${bar(pct)}\` ${pct}% · 🔥 ${S.streak(uid)}-day streak` +
       (missed.length ? `\nMissed: ${missed.join(", ")}` : ""));
   const sent = await ch.send({ embeds: [e], components: [row(dashRow())], allowedMentions: { users: [] } });
-  if (pct === 100 && sent) { c.pmsg = sent.id; c.pch = ch.id; S.save(); }
+  if (sent) { c.pmsg = sent.id; c.pch = ch.id; S.save(); }
 }
-// Someone unticked a rule after their perfect day posted: take the post and the Live line back.
-export async function unannounce(uid) {
-  const c = S.getCheckin(uid);
-  if (!c) return;
+// Check-offs save on every tap, so wait until they stop tapping before posting.
+// A perfect day posts right away, and so does dropping below perfect.
+const pending = new Map();
+export function syncCheckin(uid) {
+  const c = S.getCheckin(uid); if (!c) return;
   const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
-  if (pct === 100 || (c.posted ?? -1) < 100) return;
-  S.unfeed(`p:${S.today()}:${uid}`);
-  if (c.pmsg && c.pch) { try { const ch = await client.channels.fetch(c.pch); await ch.messages.delete(c.pmsg); } catch (e) { console.error("unannounce", e.message); } }
-  c.pmsg = c.pch = null; c.posted = pct; S.save();
+  clearTimeout(pending.get(uid));
+  const run = () => { pending.delete(uid); announce(uid).catch(console.error); };
+  if (pct === 100 || c.posted === 100) run(); else pending.set(uid, setTimeout(run, 25000));
 }
+export const unannounce = syncCheckin;
 
 // A new person opened Grind Board for the first time.
 export async function announceJoin(uid) {
@@ -358,7 +367,7 @@ async function onButton(i) {
     const d = new Set(S.getCheckin(u.id)?.done || []);
     d.has(k) ? d.delete(k) : d.add(k);
     S.setCheckin(u.id, [...d]);
-    unannounce(u.id).catch(console.error);
+    syncCheckin(u.id);
     return i.update(checklist(u));
   }
   if (i.customId.startsWith("r:")) {

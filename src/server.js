@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, unannounce, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
+import { announce, syncCheckin, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -154,8 +154,7 @@ app.post("/api/checkin", (req, res) => {
   if (!Array.isArray(req.body.done)) return res.status(400).json({ error: "Bad request." });
   const c = S.setCheckin(u.id, req.body.done);
   res.json({ ok: true, done: c.done });
-  if (c.total && c.done.length === c.total) announce(u.id).catch(console.error);
-  else unannounce(u.id).catch(console.error);
+  syncCheckin(u.id);
 });
 
 // Replace your rule list (auto-saved). Today's check-offs follow the rule text, so editing doesn't wipe them.
@@ -167,7 +166,7 @@ app.post("/api/rules", (req, res) => {
   u.rules = list; u.joined = true; S.save();
   if (c) S.setCheckin(u.id, list.map((r, i) => (doneText.includes(r) ? i : -1)).filter((i) => i >= 0));
   res.json({ ok: true, rules: u.rules, done: S.getCheckin(u.id)?.done || [] });
-  unannounce(u.id).catch(console.error);
+  syncCheckin(u.id);
 });
 
 // Log a trade: title + win/loss + optional P&L. Posts to #wins or #losses.
