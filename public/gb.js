@@ -1,0 +1,340 @@
+/* Grind Board shared engine: data, saving, the "My profile" drawer and recap cards.
+   Each design page sets CSS variables (--d-*) and a recap theme, then calls GB.start(render). */
+(function () {
+  const GB = (window.GB = {});
+  const esc = (GB.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+  GB.PAL = ["#ff5a1f", "#16c172", "#3d7bff", "#b45cff", "#ffb800", "#ff3d8b", "#12c2b5", "#ff8a3d"];
+  let S = null, render = () => {};
+  // Inside Discord (an Activity), Discord logs people in automatically and we send the session in a header.
+  GB.inDiscord = new URLSearchParams(location.search).has("frame_id");
+  let session = null;
+  const hdr = () => (session ? { "x-gb-key": session } : {});
+  async function discordLogin() {
+    try {
+      const cfg = await (await fetch("api/config")).json();
+      const { DiscordSDK } = await import("/sdk.mjs");
+      const sdk = new DiscordSDK(cfg.clientId);
+      await sdk.ready();
+      const { code } = await sdk.commands.authorize({ client_id: cfg.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify", "guilds.members.read"] });
+      const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
+      if (!r.key) throw new Error(r.error || "login failed");
+      session = r.key;
+      await sdk.commands.authenticate({ access_token: r.access_token });
+    } catch (e) { console.error("Discord login", e); }
+  }
+  GB.demo = false;
+
+  // ---------- numbers ----------
+  GB.pct = (m) => (m.rules.length ? Math.round((m.today.done.length / m.rules.length) * 100) : 0);
+  GB.dayVal = (m, i) => (i === S.round.day - 1 ? (m.today.done.length ? GB.pct(m) : null) : m.days[i]);
+  GB.avg = (m) => { const v = m.days.map((_, i) => GB.dayVal(m, i)).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0; };
+  GB.streak = (m) => { const d = m.days.slice(0, S.round.day).map((_, i) => GB.dayVal(m, i)); if (d[d.length - 1] !== 100) d.pop(); let s = 0; for (let i = d.length - 1; i >= 0 && d[i] === 100; i--) s++; return s; };
+  GB.best = (m) => { let b = 0, s = 0; m.days.forEach((_, i) => { s = GB.dayVal(m, i) === 100 ? s + 1 : 0; b = Math.max(b, s); }); return b; };
+  GB.pnl = (m) => Math.round((m.trades || []).reduce((a, t) => a + (t.pnlNum || 0), 0));
+  GB.pnlDays = (m) => { const d = Array(S.round.day).fill(0); (m.trades || []).forEach((t) => { if (t.day >= 1 && t.day <= S.round.day) d[t.day - 1] += t.pnlNum || 0; }); return d; };
+  GB.cum = (m) => { let c = 0; return GB.pnlDays(m).map((v) => (c += v)); };
+  GB.rec = (m) => m.record || { w: 0, l: 0, be: 0 };
+  GB.winRate = (m) => { const r = GB.rec(m); return r.w + r.l ? Math.round((r.w / (r.w + r.l)) * 100) : 0; };
+  GB.money = (v, sign = true) => (v < 0 ? "-" : sign && v > 0 ? "+" : "") + "$" + Math.abs(Math.round(v)).toLocaleString("en-US");
+  GB.ago = (t) => { const s = (Date.now() - t) / 1e3; return s < 3600 ? Math.max(1, Math.round(s / 60)) + "m" : s < 86400 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d"; };
+  GB.byId = (id) => S.members.find((m) => m.id === id);
+  GB.me = () => (S && S.me ? GB.byId(S.me) : null);
+  GB.state = () => S;
+  GB.count = (el, to, fmt = (v) => Math.round(v)) => {
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) { el.textContent = fmt(to); return; }
+    const t0 = performance.now(), d = 1100;
+    const f = (n) => { const k = Math.min(1, (n - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(to * e); if (k < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  };
+  GB.avatar = (m, size, cls = "") => `<span class="gb-av ${cls}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px;--c:${m.color};${m.avatar ? `background-image:url('${esc(m.avatar)}')` : ""}">${m.avatar ? "" : esc(m.name[0])}</span>`;
+  GB.ranked = () => [...S.members].sort((a, b) => GB.pct(b) - GB.pct(a) || GB.streak(b) - GB.streak(a));
+  GB.byPnl = () => [...S.members].sort((a, b) => GB.pnl(b) - GB.pnl(a));
+
+  // Run cb once an element scrolls into view.
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); e.target.classList.add("in"); e.target._cb && e.target._cb(e.target); } }), { threshold: 0.12 });
+  GB.onView = (el, cb) => { if (!el) return; el._cb = cb; io.observe(el); };
+  GB.reveal = (root = document) => root.querySelectorAll(".rv:not(.in)").forEach((e) => io.observe(e));
+
+  // ---------- demo data (preview only) ----------
+  function chartImg(seed, label, kind) {
+    let r = seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280; let g;
+    if (kind === "gym") g = `<rect width="400" height="300" fill="#1b1d22"/><circle cx="200" cy="140" r="74" fill="#262932"/><rect x="110" y="132" width="180" height="16" rx="8" fill="#a3a7b3"/><rect x="95" y="106" width="22" height="68" rx="6" fill="#ff5a1f"/><rect x="283" y="106" width="22" height="68" rx="6" fill="#ff5a1f"/><rect x="72" y="118" width="20" height="44" rx="6" fill="#ffb800"/><rect x="308" y="118" width="20" height="44" rx="6" fill="#ffb800"/>`;
+    else { g = `<rect width="400" height="300" fill="#121418"/>`; let y = 160; for (let i = 0; i < 26; i++) { const o = y, c = o + (rnd() - (kind === "loss" ? 0.56 : 0.44)) * 40, h = Math.min(o, c) - rnd() * 14, l = Math.max(o, c) + rnd() * 14, x = 16 + i * 14.6, up = c < o; g += `<line x1="${x + 4}" x2="${x + 4}" y1="${h}" y2="${l}" stroke="${up ? "#16c172" : "#ff3d57"}"/><rect x="${x}" y="${Math.min(o, c)}" width="8" height="${Math.max(2, Math.abs(c - o))}" fill="${up ? "#16c172" : "#ff3d57"}"/>`; y = Math.max(50, Math.min(250, c)); } g += `<line x1="0" x2="400" y1="96" y2="96" stroke="#ffb800" stroke-dasharray="6 6"/>`; }
+    g += `<text x="16" y="282" fill="#fff" font-family="Inter,sans-serif" font-size="15" font-weight="700">${label}</text>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">${g}</svg>`);
+  }
+  function demo() {
+    const day = 12, now = Date.now(), H = 3600e3;
+    const P = [
+      ["NqJonn", ["Follow trading rules", "Post on socials", "Trade recap", "Raw live video", "Journal trades", "Exercise"], [100, 83, 100, 67, 100, 100, 83, 100, 50, 100, 100, null], [0, 1, 2, 4], [450, -120, 300, 0, 220, -80, 510, 0, -150, 380, 260, 450]],
+      ["Friend1", ["Follow trading rules", "Max 3 trades", "Journal trades", "Read 10 pages", "Gym"], [100, 100, 100, 100, 80, 100, 100, 100, 100, 100, 80, null], [0, 1, 2, 3, 4], [200, 150, -60, 300, 0, 120, 180, -90, 240, 0, 160, 210]],
+      ["Friend2", ["Follow trading rules", "Trade recap", "Journal trades", "No revenge trades"], [75, 50, 100, 0, 75, 100, 50, 75, 25, 100, 75, null], [0, 2], [-200, 400, -150, -300, 650, 0, -100, 220, -400, 900, -60, -120]],
+      ["Friend3", ["Follow trading rules", "Post on socials", "Journal trades", "Exercise", "Sleep by 11"], [60, 0, 40, 80, 0, 60, 0, 100, 40, 0, 20, null], [], [0, -90, 0, 120, 0, -200, 0, 80, 0, 0, -50, 0]],
+      ["Friend4", ["Follow trading rules", "Pre-market plan", "Journal trades"], [100, 100, 67, 100, 100, 33, 100, 100, 100, 67, 100, null], [0, 1, 2], [90, 60, -40, 130, 75, -150, 110, 95, 0, 40, 85, 120]],
+    ];
+    const titles = ["NQ long", "NQ short", "ES long", "ES short", "NQ ORB long", "Gap fill short", "VWAP reclaim"];
+    const members = P.map(([n, rules, days, done, pnls], i) => {
+      const trades = pnls.map((v, d) => (v === 0 ? null : { id: n + d, day: d + 1, result: v > 0 ? "win" : "loss", title: titles[(d + i) % titles.length], pnl: GB.money(v), pnlNum: v, at: now - (day - d - 1) * 24 * H })).filter(Boolean);
+      const rec = { w: trades.filter((t) => t.result === "win").length, l: trades.filter((t) => t.result === "loss").length, be: 0 };
+      const last = trades.find((t) => t.day === day);
+      return { id: n.toLowerCase(), name: n, color: GB.PAL[i], avatar: null, rules, days, today: { done, result: last?.result || null, pnl: last?.pnl || "", title: last?.title || "" }, record: rec, trades };
+    });
+    const proofs = [["friend1", "NQ long off the open, +2R", "chart", 2], ["nqjonn", "Morning recap, 3 trades", "chart", 3], ["friend1", "Leg day done", "gym", 5], ["friend2", "Took the L, followed the plan", "loss", 8], ["nqjonn", "Gym before the open", "gym", 26], ["friend4", "Pre-market levels", "chart", 28], ["friend3", "Only took the A+", "chart", 30], ["friend2", "Big green day", "chart", 50]]
+      .map(([u, c, k, ago], i) => ({ id: "d" + i, userId: u, caption: c, url: chartImg(i * 97 + 11, c, k), at: now - ago * H }));
+    const feed = [["nqjonn", "🟢 WIN · NQ long +$450"], ["friend1", "hit 5/5 · perfect day 🔥"], ["friend2", "🔴 L · ES short -$120"], ["friend4", "hit 3/3 · perfect day 🔥"], ["friend1", "posted proof 📸"], ["nqjonn", "checked in 4/6"]].map(([u, t], i) => ({ userId: u, text: t, at: now - i * 40 * 60e3 }));
+    return { round: { number: 1, start: "2026-12-04", length: 30, day }, members, proofs, feed, me: null, login: true, checkinTime: "3:30 PM CT" };
+  }
+
+  // ---------- load + save ----------
+  async function load() {
+    try { const r = await fetch("api/state", { cache: "no-store", credentials: "same-origin", headers: hdr() }); if (!r.ok) throw 0; S = await r.json(); GB.demo = false; }
+    catch (e) { if (!S || !GB.demo) { S = demo(); S.me = store.get("gb_demo_me"); } GB.demo = true; }
+    S.members.forEach((m, i) => { m.color = m.color || GB.PAL[i % GB.PAL.length]; m.trades ||= []; });
+    render(S); drawer.refresh();
+  }
+  async function api(path, body) {
+    const r = await fetch("api/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", ...hdr() }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Couldn't save. Check your connection.");
+    return j;
+  }
+  GB.start = async (fn) => {
+    render = fn;
+    if (GB.inDiscord) await discordLogin();
+    const q = new URLSearchParams(location.search);
+    if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname); }
+    if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname); }
+    load();
+    setInterval(() => { if (!GB.demo && !document.hidden && !drawer.isOpen()) load(); }, 30000);
+  };
+
+  // ---------- status + toast + confetti ----------
+  const ui = document.createElement("div");
+  ui.innerHTML = `<div class="gb-toast" id="gbToast" role="status"></div><canvas class="gb-cf" id="gbCf"></canvas>`;
+  document.addEventListener("DOMContentLoaded", () => document.body.append(...ui.children));
+  let tt;
+  GB.toast = (t, bad) => { const e = document.getElementById("gbToast"); if (!e) return; e.textContent = t; e.classList.toggle("bad", !!bad); e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 2800); };
+  GB.confetti = (n = 160, cols) => {
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    const c = document.getElementById("gbCf"), x = c.getContext("2d"); c.width = innerWidth; c.height = innerHeight;
+    const cs = cols || ["#ff5a1f", "#ffb800", "#16c172", "#3d7bff", "#ff3d8b"];
+    const P = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - 0.5) * 240, y: innerHeight * 0.4, vx: (Math.random() - 0.5) * 15, vy: -Math.random() * 15 - 4, r: Math.random() * 360, s: 6 + Math.random() * 7, c: cs[(Math.random() * cs.length) | 0] }));
+    let f = 0; const step = () => { x.clearRect(0, 0, c.width, c.height); P.forEach((p) => { p.vy += 0.36; p.x += p.vx; p.y += p.vy; p.r += 9; x.save(); x.translate(p.x, p.y); x.rotate((p.r * Math.PI) / 180); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++f < 170) requestAnimationFrame(step); else x.clearRect(0, 0, c.width, c.height); }; step();
+  };
+  GB.shrink = (file, max) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const im = new Image(); im.onerror = rej; im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.86)); }; im.src = fr.result; }; fr.readAsDataURL(file); });
+
+  // ---------- actions (all auto-save) ----------
+  let saveT;
+  function saving(state) { const e = document.getElementById("gbSave"); if (e) { e.textContent = state === 1 ? "Saving…" : state === 2 ? "Couldn't save. Retrying…" : "All changes saved ✓"; e.dataset.s = state; } }
+  GB.toggleRule = async (k) => {
+    const me = GB.me(); if (!me) return drawer.open();
+    const was = GB.pct(me), d = new Set(me.today.done); d.has(k) ? d.delete(k) : d.add(k);
+    me.today.done = [...d].sort((a, b) => a - b); render(S); drawer.refresh();
+    if (GB.pct(me) === 100 && was < 100) { GB.confetti(); GB.toast("Perfect day. Every rule followed 🔥"); }
+    if (GB.demo) return saving(0);
+    saving(1); try { await api("checkin", { done: me.today.done }); saving(0); } catch (e) { saving(2); GB.toast(e.message, true); }
+  };
+  function saveRules(me) {
+    render(S); clearTimeout(saveT); saving(1);
+    saveT = setTimeout(async () => { if (GB.demo) return saving(0); try { const r = await api("rules", { rules: me.rules }); me.today.done = r.done; saving(0); render(S); } catch (e) { saving(2); GB.toast(e.message, true); } }, 500);
+  }
+  GB.logTrade = async (result, title, pnl, img) => {
+    const me = GB.me();
+    const num = (() => { const s = String(pnl || "").replace(/,/g, ""); if (/\dR\b/i.test(s) && !s.includes("$")) return null; const m = s.match(/([+-])?\s*\$?\s*(\d+(?:\.\d+)?)\s*(k)?/i); if (!m) return null; let v = parseFloat(m[2]) * (m[3] ? 1000 : 1); if (m[1] === "-" || (result === "loss" && m[1] !== "+")) v = -Math.abs(v); return v; })();
+    let t = { id: "t" + Date.now(), day: S.round.day, result, title, pnl, pnlNum: num, at: Date.now() };
+    if (!GB.demo) { const r = await api("trade", { result, title, pnl, image: img || undefined }); t = r.trade; t.day = S.round.day; if (r.proof) S.proofs.unshift(r.proof); }
+    else if (img) S.proofs.unshift({ id: "u" + Date.now(), userId: me.id, caption: title + (pnl ? " " + pnl : ""), url: img, at: Date.now() });
+    me.trades.push(t); const r = (me.record ||= { w: 0, l: 0, be: 0 }); result === "win" ? r.w++ : result === "loss" ? r.l++ : r.be++;
+    Object.assign(me.today, { result, title, pnl });
+    S.feed.unshift({ userId: me.id, text: `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${title}${pnl ? " " + pnl : ""}`, at: Date.now() });
+    render(S);
+  };
+  GB.deleteTrade = async (id) => {
+    const me = GB.me(); const i = me.trades.findIndex((t) => t.id === id); if (i < 0) return;
+    if (!GB.demo) await api("trade/delete", { id });
+    const [t] = me.trades.splice(i, 1); const r = me.record; if (r) t.result === "win" ? r.w-- : t.result === "loss" ? r.l-- : r.be--;
+    render(S);
+  };
+  GB.postProof = async (img, caption) => {
+    const me = GB.me();
+    const p = GB.demo ? { id: "u" + Date.now(), userId: me.id, caption, url: img, at: Date.now() } : (await api("proof", { image: img, caption })).proof;
+    S.proofs.unshift(p); S.feed.unshift({ userId: me.id, text: "posted proof 📸", at: Date.now() }); render(S);
+  };
+  GB.uploadProof = () => {
+    if (!GB.me()) return drawer.open();
+    let img = null;
+    modal(`<h3 class="gb-h">Upload proof</h3><p class="gb-mut">Trade screenshot, recap, journal page, gym pic. It also posts in Discord.</p>
+      <label class="gb-drop" id="gbDrop"><input type="file" accept="image/*" id="gbPf" hidden><b>Tap to choose a photo</b><span class="gb-mut">or drag it here</span><div id="gbPv"></div></label>
+      <label class="gb-lbl" for="gbCap">Caption</label><input class="gb-in" id="gbCap" maxlength="140" placeholder="NQ long off the open">
+      <p class="gb-err" id="gbPerr"></p><button class="gb-btn gb-wide" id="gbPsend">Post to the proof wall</button>`);
+    const pick = async (f) => { if (!f || !f.type.startsWith("image/")) return (document.getElementById("gbPerr").textContent = "Choose an image file."); img = await GB.shrink(f, 1400); document.getElementById("gbPv").innerHTML = `<img src="${img}" alt="Preview">`; document.getElementById("gbPerr").textContent = ""; };
+    document.getElementById("gbPf").onchange = (e) => pick(e.target.files[0]);
+    const d = document.getElementById("gbDrop");
+    d.ondragover = (e) => { e.preventDefault(); d.classList.add("hov"); }; d.ondragleave = () => d.classList.remove("hov");
+    d.ondrop = (e) => { e.preventDefault(); d.classList.remove("hov"); pick(e.dataTransfer.files[0]); };
+    document.getElementById("gbPsend").onclick = async () => {
+      if (!img) return (document.getElementById("gbPerr").textContent = "Pick a photo first.");
+      try { await GB.postProof(img, document.getElementById("gbCap").value.trim()); closeModal(); GB.confetti(70); GB.toast("Proof posted 📸"); } catch (e) { document.getElementById("gbPerr").textContent = e.message; }
+    };
+  };
+
+  // ---------- modal ----------
+  const mWrap = document.createElement("div"); mWrap.className = "gb-ov"; mWrap.innerHTML = `<div class="gb-md" role="dialog" aria-modal="true"></div>`;
+  document.addEventListener("DOMContentLoaded", () => document.body.append(mWrap));
+  function modal(html) { mWrap.firstChild.innerHTML = `<button class="gb-x" aria-label="Close">×</button>` + html; mWrap.classList.add("on"); mWrap.querySelector(".gb-x").onclick = closeModal; }
+  function closeModal() { mWrap.classList.remove("on"); }
+  mWrap.addEventListener("click", (e) => { if (e.target === mWrap) closeModal(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); drawer.close(); } });
+  GB.modal = modal; GB.closeModal = closeModal;
+  GB.lightbox = (pid) => { const p = S.proofs.find((x) => x.id === pid), m = GB.byId(p.userId) || { name: "?", color: "#888" }; modal(`<img class="gb-big" src="${esc(p.url)}" alt="${esc(p.caption || "Proof")}"><p><b style="color:${m.color}">${esc(m.name)}</b> <span class="gb-mut">· ${GB.ago(p.at)} ago</span></p><p>${esc(p.caption)}</p>`); };
+
+  // ---------- "My profile" drawer ----------
+  const drawer = (() => {
+    const el = document.createElement("aside"); el.className = "gb-dr"; el.setAttribute("aria-label", "My profile");
+    const bg = document.createElement("div"); bg.className = "gb-drbg";
+    document.addEventListener("DOMContentLoaded", () => document.body.append(bg, el));
+    bg.onclick = () => close();
+    let open = false, editing = false, tradeImg = null;
+    function close() { open = false; el.classList.remove("on"); bg.classList.remove("on"); }
+    function draftGet() { try { return JSON.parse(store.get("gb_trade_draft") || "{}"); } catch (e) { return {}; } }
+    function draftSet(d) { store.set("gb_trade_draft", JSON.stringify(d)); }
+    function body() {
+      if (!S) return "";
+      const me = GB.me();
+      if (!me) {
+        return `<div class="gb-drh"><h3 class="gb-h">Your profile</h3><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
+          <div class="gb-login"><div class="gb-logo">🔥</div><h3 class="gb-h">Log in to track your goals</h3><p class="gb-mut">One click with your Discord account. Your rules, check-ins, trades and photos save automatically.</p>
+          ${GB.demo ? `<button class="gb-btn gb-wide gb-dc" data-a="demo">Preview as NqJonn</button><p class="gb-mut gb-sm">Preview mode. On the live site this button says "Log in with Discord".</p>` : (GB.inDiscord ? `<p class="gb-mut">Couldn't log you in through Discord. Close and reopen the Activity.</p>` : `<a class="gb-btn gb-wide gb-dc" href="auth/login">Log in with Discord</a>`)}</div>`;
+      }
+      const d = draftGet(), p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day);
+      return `<div class="gb-drh">${GB.avatar(me, 44)}<div><h3 class="gb-h">${esc(me.name)}</h3><span class="gb-save" id="gbSave" data-s="0">All changes saved ✓</span></div><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
+        <section class="gb-sec"><div class="gb-row"><h4>Today's rules</h4><b class="gb-pc ${p === 100 ? "full" : ""}">${me.today.done.length}/${me.rules.length} · ${p}%</b></div>
+          <p class="gb-mut gb-sm">Tap what you followed. A losing trade doesn't count against you, only your rules do.</p>
+          ${me.rules.length ? me.rules.map((r, k) => `<button class="gb-rule ${me.today.done.includes(k) ? "y" : ""}" data-a="tick" data-k="${k}"><span class="gb-ck">✓</span>${esc(r)}</button>`).join("") : `<p class="gb-mut">No rules yet. Add some below.</p>`}
+        </section>
+        <section class="gb-sec"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
+          <input class="gb-in" id="gbTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title || "")}">
+          <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-a="res" data-r="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
+          <input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 or -120 (optional)" value="${esc(d.pnl || "")}">
+          <label class="gb-attach" id="gbTdrop"><input type="file" accept="image/*" id="gbTimg" hidden>${tradeImg ? `<img src="${tradeImg}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" data-a="clrimg" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
+          <p class="gb-err" id="gbTerr"></p><button class="gb-btn gb-wide" data-a="log">Log trade</button>
+          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}</span><b>${esc(t.pnl || "")}</b><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
+        </section>
+        <section class="gb-sec"><div class="gb-row"><h4>My rules</h4><button class="gb-link" data-a="edit">${editing ? "Done" : "Edit"}</button></div>
+          ${editing ? me.rules.map((r, k) => `<div class="gb-ed"><input class="gb-in" data-k="${k}" value="${esc(r)}" maxlength="70" aria-label="Rule ${k + 1}"><button data-a="delrule" data-k="${k}" aria-label="Delete rule">🗑</button></div>`).join("") : me.rules.map((r, k) => `<div class="gb-li">${k + 1}. ${esc(r)}</div>`).join("")}
+          <div class="gb-ed"><input class="gb-in" id="gbNew" maxlength="70" placeholder="Add a rule, like Journal every trade"><button class="gb-btn" data-a="addrule">Add</button></div>
+        </section>
+        <section class="gb-sec gb-grid2">
+          <label class="gb-btn gb-ghost">🖼️ Profile photo<input type="file" accept="image/*" id="gbAv" hidden></label>
+          <button class="gb-btn gb-ghost" data-a="recap">📱 My recap card</button>
+          <button class="gb-btn gb-ghost" data-a="logout">Log out</button>
+        </section>`;
+    }
+    function refresh() {
+      if (!open) return;
+      const y = el.scrollTop; el.innerHTML = body(); el.scrollTop = y; bind();
+    }
+    function bind() {
+      const me = GB.me();
+      el.querySelectorAll("[data-a]").forEach((b) => (b.onclick = async () => {
+        const a = b.dataset.a;
+        if (a === "close") return close();
+        if (a === "demo") { S.me = "nqjonn"; store.set("gb_demo_me", "nqjonn"); render(S); return refresh(); }
+        if (a === "tick") { await GB.toggleRule(+b.dataset.k); return refresh(); }
+        if (a === "res") { const d = draftGet(); d.result = b.dataset.r; draftSet(d); return refresh(); }
+        if (a === "log") {
+          const d = draftGet(), title = el.querySelector("#gbTitle").value.trim(), pnl = el.querySelector("#gbPnl").value.trim(), err = el.querySelector("#gbTerr");
+          if (!title) return (err.textContent = "Add a short title, like NQ long.");
+          if (!d.result) return (err.textContent = "Pick Win, Loss or Break-even.");
+          try { b.disabled = true; b.textContent = "Posting…"; await GB.logTrade(d.result, title, pnl, tradeImg); tradeImg = null; draftSet({}); GB.toast(d.result === "win" ? "Win logged 🟢 Posted to #wins" : d.result === "loss" ? "Loss logged 🔴 Posted to #losses" : "Logged ⚪"); if (d.result === "win") GB.confetti(90, ["#16c172", "#ffffff", "#ffb800"]); refresh(); } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Log trade"; }
+          return;
+        }
+        if (a === "clrimg") { tradeImg = null; return refresh(); }
+        if (a === "deltrade") { try { await GB.deleteTrade(b.dataset.id); refresh(); } catch (e) { GB.toast(e.message, true); } return; }
+        if (a === "edit") { editing = !editing; return refresh(); }
+        if (a === "delrule") { const k = +b.dataset.k; me.rules.splice(k, 1); me.today.done = me.today.done.filter((x) => x !== k).map((x) => (x > k ? x - 1 : x)); saveRules(me); return refresh(); }
+        if (a === "addrule") { const i = el.querySelector("#gbNew"); const v = i.value.trim(); if (!v) return i.focus(); if (me.rules.length >= 20) return GB.toast("Max 20 rules.", true); me.rules.push(v); saveRules(me); refresh(); el.querySelector("#gbNew").focus(); return; }
+        if (a === "proof") return GB.uploadProof();
+        if (a === "recap") return GB.showRecap(me);
+        if (a === "logout") { if (GB.demo) { S.me = null; store.set("gb_demo_me", null); } else { await api("logout"); session = null; S.me = null; } render(S); return refresh(); }
+      }));
+      const t = el.querySelector("#gbTitle"), p = el.querySelector("#gbPnl");
+      [t, p].forEach((i) => i && (i.oninput = () => { const d = draftGet(); d.title = t.value; d.pnl = p.value; draftSet(d); }));
+      const ti = el.querySelector("#gbTimg");
+      ti && (ti.onchange = async () => { const f = ti.files[0]; if (!f || !f.type.startsWith("image/")) return; tradeImg = await GB.shrink(f, 1400); refresh(); });
+      const td = el.querySelector("#gbTdrop");
+      td && (td.ondragover = (e) => { e.preventDefault(); td.classList.add("hov"); }, td.ondragleave = () => td.classList.remove("hov"), td.ondrop = async (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith("image/")) { tradeImg = await GB.shrink(f, 1400); refresh(); } });
+      const nw = el.querySelector("#gbNew"); nw && (nw.onkeydown = (e) => { if (e.key === "Enter") el.querySelector('[data-a="addrule"]').click(); });
+      el.querySelectorAll(".gb-ed input[data-k]").forEach((i) => (i.oninput = () => { me.rules[+i.dataset.k] = i.value; saveRules(me); }));
+      const av = el.querySelector("#gbAv");
+      av && (av.onchange = async () => { const f = av.files[0]; if (!f) return; const url = await GB.shrink(f, 400); try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
+    }
+    return { open() { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.(); }, close, refresh, isOpen: () => open };
+  })();
+  GB.openProfile = () => drawer.open();
+
+  // ---------- shareable recap card (1080x1920, Instagram Story size) ----------
+  GB.recapTheme = { bg: "#0d0d10", ink: "#ffffff", mut: "#9aa0ad", acc: "#ff5a1f", good: "#16c172", bad: "#ff3d57", part: "#ffb800", emp: "#24262d", head: "Inter", body: "Inter", panel: "rgba(255,255,255,.06)" };
+  GB.recap = async (m) => {
+    const T = GB.recapTheme; await document.fonts.ready;
+    const c = document.createElement("canvas"); c.width = 1080; c.height = 1920; const x = c.getContext("2d");
+    x.fillStyle = T.bg; x.fillRect(0, 0, 1080, 1920);
+    if (T.decor) T.decor(x);
+    const f = (w, s, fam) => `${w} ${s}px "${fam}", Inter, sans-serif`;
+    x.fillStyle = T.acc; x.font = f(700, 34, T.body); x.fillText(`ROUND ${S.round.number} · DAY ${S.round.day} OF ${S.round.length}`, 90, 150);
+    // avatar
+    const ax = 90, ay = 210, ar = 90;
+    x.save(); x.beginPath(); x.arc(ax + ar, ay + ar, ar, 0, Math.PI * 2); x.closePath(); x.fillStyle = m.color; x.fill(); x.clip();
+    if (m.avatar) { try { const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = rej; i.src = m.avatar; }); x.drawImage(im, ax, ay, ar * 2, ar * 2); } catch (e) {} }
+    else { x.fillStyle = "#fff"; x.font = f(700, 90, T.head); x.textAlign = "center"; x.fillText(m.name[0], ax + ar, ay + ar + 32); x.textAlign = "left"; }
+    x.restore();
+    x.fillStyle = T.ink; x.font = f(700, 84, T.head); x.fillText(m.name, 310, 300);
+    x.fillStyle = T.mut; x.font = f(500, 36, T.body); x.fillText(`🔥 ${GB.streak(m)}-day streak · best ${GB.best(m)}`, 310, 360);
+    // big number
+    x.fillStyle = T.mut; x.font = f(600, 38, T.body); x.fillText("RULES FOLLOWED", 90, 520);
+    x.fillStyle = T.ink; x.font = f(700, 300, T.head); x.fillText(GB.avg(m) + "%", 80, 870);
+    // stat tiles
+    const tiles = [["P&L", GB.money(GB.pnl(m)), GB.pnl(m) >= 0 ? T.good : T.bad], ["W–L", `${GB.rec(m).w}–${GB.rec(m).l}`, T.ink], ["WIN RATE", GB.winRate(m) + "%", T.ink]];
+    tiles.forEach(([l, v, col], i) => { const tx = 90 + i * 310, ty = 940; x.fillStyle = T.panel; roundRect(x, tx, ty, 280, 200, 28); x.fill(); x.fillStyle = T.mut; x.font = f(600, 28, T.body); x.fillText(l, tx + 30, ty + 60); x.fillStyle = col; x.font = f(700, 64, T.head); x.fillText(v, tx + 30, ty + 150); });
+    // heat grid
+    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("30-DAY HEAT MAP", 90, 1230);
+    for (let i = 0; i < S.round.length; i++) { const col = i % 10, row = Math.floor(i / 10), v = i < S.round.day ? GB.dayVal(m, i) : null; x.fillStyle = i >= S.round.day || v == null ? T.emp : v >= 100 ? T.good : v <= 0 ? T.bad : T.part; roundRect(x, 90 + col * 92, 1260 + row * 92, 78, 78, 14); x.fill(); }
+    // P&L line
+    const cum = GB.cum(m), mx = Math.max(1, ...cum.map(Math.abs)), gx = 90, gy = 1640, gw = 900, gh = 150;
+    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("EQUITY CURVE", 90, 1590);
+    x.strokeStyle = T.emp; x.lineWidth = 3; x.beginPath(); x.moveTo(gx, gy + gh / 2); x.lineTo(gx + gw, gy + gh / 2); x.stroke();
+    x.strokeStyle = GB.pnl(m) >= 0 ? T.good : T.bad; x.lineWidth = 8; x.lineJoin = "round"; x.beginPath();
+    cum.forEach((v, i) => { const px = gx + (cum.length > 1 ? (i / (cum.length - 1)) * gw : 0), py = gy + gh / 2 - (v / mx) * (gh / 2); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
+    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("GRIND BOARD", 90, 1860); x.textAlign = "right"; x.fillText("NqJonn's Community", 990, 1860); x.textAlign = "left";
+    return c.toDataURL("image/png");
+  };
+  function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+  // Person popup: rules, stats, trades and photos.
+  GB.showPerson = (id) => {
+    const m = GB.byId(id), ps = S.proofs.filter((p) => p.userId === id).sort((a, b) => b.at - a.at), tr = [...m.trades].sort((a, b) => b.at - a.at).slice(0, 6), mine = S.me === id;
+    modal(`<div class="gb-drh" style="border:0">${GB.avatar(m, 64)}<div><h3 class="gb-h">${esc(m.name)}</h3><span class="gb-mut">🔥 ${GB.streak(m)}-day streak · best ${GB.best(m)}</span></div></div>
+      <div class="gb-grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 4px">${[["Rules", GB.avg(m) + "%"], ["P&L", GB.money(GB.pnl(m))], ["W–L", GB.rec(m).w + "–" + GB.rec(m).l], ["Win rate", GB.winRate(m) + "%"]].map(([l, v]) => `<div class="gb-tr" style="display:block"><span class="gb-mut gb-sm">${l}</span><b style="display:block;font-size:20px">${v}</b></div>`).join("")}</div>
+      <section class="gb-sec"><h4>Rules today · ${m.today.done.length}/${m.rules.length}</h4>${m.rules.map((r, k) => `<div class="gb-rule ${m.today.done.includes(k) ? "y" : ""}" style="cursor:default"><span class="gb-ck">✓</span>${esc(r)}</div>`).join("")}</section>
+      ${tr.length ? `<section class="gb-sec"><h4>Recent trades</h4><div class="gb-trades">${tr.map((t) => `<div class="gb-tr ${t.result}" style="grid-template-columns:minmax(0,1fr) auto"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)} <span class="gb-mut gb-sm">· day ${t.day}</span></span><b>${esc(t.pnl || "")}</b></div>`).join("")}</div></section>` : ""}
+      ${ps.length ? `<section class="gb-sec"><h4>Proof</h4><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${ps.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.caption)}" style="width:100%;border-radius:10px">`).join("")}</div></section>` : ""}
+      <div class="gb-grid2" style="margin-top:16px"><button class="gb-btn" id="gbRcB">📱 Recap card</button>${mine ? `<button class="gb-btn gb-ghost" id="gbEdB">Edit my profile</button>` : ""}</div>`);
+    document.getElementById("gbRcB").onclick = () => GB.showRecap(m);
+    const e = document.getElementById("gbEdB"); e && (e.onclick = () => { closeModal(); drawer.open(); });
+  };
+  GB.showGroupRecap = async () => {
+    if (!GB.groupRecap) return;
+    modal(`<h3 class="gb-h">Crew recap card</h3><p class="gb-mut">Everyone on one card, story-sized. Post it to the group or your story.</p><div class="gb-rc" id="gbRc"><span class="gb-mut">Making the card…</span></div>`);
+    try {
+      const url = await GB.groupRecap();
+      document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="Crew recap card"><a class="gb-btn gb-wide" href="${url}" download="crew-recap-day-${S.round.day}.png">Download image</a><p class="gb-mut gb-sm">On a phone, press and hold the image to save it.</p>`;
+    } catch (e) { document.getElementById("gbRc").innerHTML = `<p class="gb-err">Couldn't make the card.</p>`; }
+  };
+  GB.showRecap = async (m) => {
+    modal(`<h3 class="gb-h">${esc(m.name)}'s recap card</h3><p class="gb-mut">Story-sized (1080×1920). Save it and post it.</p><div class="gb-rc" id="gbRc"><span class="gb-mut">Making your card…</span></div>`);
+    try {
+      const url = await GB.recap(m);
+      document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(m.name)} recap card"><a class="gb-btn gb-wide" href="${url}" download="${esc(m.name)}-recap.png">Download image</a><p class="gb-mut gb-sm">On a phone, press and hold the image to save it.</p>`;
+    } catch (e) { document.getElementById("gbRc").innerHTML = `<p class="gb-err">Couldn't make the card.</p>`; }
+  };
+})();

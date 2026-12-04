@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grind Board · Pick a design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f3f5,#0f1013);--card:light-dark(#fff,#1a1b20);--ink:light-dark(#121316,#f2f2f4);--mut:light-dark(#62656e,#9a9ca4);--line:light-dark(#e2e4e8,#2a2c33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,56px) max(4vw,16px)}
+h1{font-size:clamp(32px,4.5vw,52px);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em}
+p{margin:0;color:var(--mut);max-width:62ch}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:28px}
+a.c{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;transition:transform .25s,box-shadow .25s;animation:in .6s both}
+a.c:nth-child(2){animation-delay:.1s}a.c:nth-child(3){animation-delay:.2s}
+a.c:hover{transform:translateY(-6px);box-shadow:0 24px 50px -24px rgba(0,0,0,.45)}
+@keyframes in{from{opacity:0;transform:translateY(24px)}}
+.pv{position:relative;height:340px;overflow:hidden;border-bottom:1px solid var(--line);background:#000}
+.pv iframe{position:absolute;top:0;left:0;width:1280px;height:1360px;border:0;transform:scale(.3);transform-origin:0 0;pointer-events:none}
+@media(min-width:700px){.pv iframe{transform:scale(var(--k,.3))}}
+.b{padding:18px 20px 22px}
+.b h2{margin:0 0 4px;font-size:22px;display:flex;align-items:center;gap:10px}
+.sw{display:flex;gap:4px}.sw i{width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.1)}
+.go{display:inline-block;margin-top:14px;font-weight:700}
+.note{margin-top:22px;font-size:14px}
+@media (prefers-reduced-motion:reduce){a.c{animation:none;transition:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Pick your Grind Board</h1>
+  <p>Three completely different looks, same features: goals board, automatic P&amp;L standings, proof photos, calendar, trends, recap cards and your own saved profile. Open one and click around. Tap "My profile" or "Log in" to try checking off rules and logging a trade.</p>
+  <div class="g">
+    <a class="c" href="broadcast.html"><div class="pv"><iframe src="broadcast.html" title="Broadcast preview" loading="lazy" tabindex="-1"></iframe></div>
+      <div class="b"><h2>1 · Broadcast <span class="sw"><i style="background:#0d1bd6"></i><i style="background:#ffe14d"></i><i style="background:#3dffa8"></i></span></h2><p>Game-night TV package. Cobalt and yellow, lower-third bars, standings table, highlight reel.</p><span class="go">Open Broadcast →</span></div></a>
+    <a class="c" href="tape.html"><div class="pv"><iframe src="tape.html" title="The Tape preview" loading="lazy" tabindex="-1"></iframe></div>
+      <div class="b"><h2>2 · The Tape <span class="sw"><i style="background:#fff"></i><i style="background:#111"></i><i style="background:#0a8f4f"></i><i style="background:#d62839"></i></span></h2><p>Financial newspaper. Masthead, lead story, stock-style listings with sparklines, photo desk.</p><span class="go">Open The Tape →</span></div></a>
+    <a class="c" href="rings.html"><div class="pv"><iframe src="rings.html" title="Rings preview" loading="lazy" tabindex="-1"></iframe></div>
+      <div class="b"><h2>3 · Rings <span class="sw"><i style="background:#e9ecf2"></i><i style="background:#ff5a1f"></i><i style="background:#12b76a"></i><i style="background:#3d7bff"></i></span></h2><p>Fitness-app bento. Everyone closes their ring, candy colors, bouncy animations, photo collage.</p><span class="go">Open Rings →</span></div></a>
+  </div>
+  <p class="note">Preview with a sample crew and numbers. Once you pick one, it becomes the live dashboard your crew logs into.</p>
+</main>
+<script>
+{const fit=()=>document.querySelectorAll(".pv").forEach(p=>p.style.setProperty("--k",(p.clientWidth/1280).toFixed(3)));fit();addEventListener("resize",fit);
+document.querySelectorAll(".pv iframe").forEach(f=>f.style.transform=`scale(var(--k,.3))`);}
+</script>
+</body>
+</html>
