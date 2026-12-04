@@ -67,3 +67,4 @@
 .gbc-chip i{position:absolute;top:4px;right:6px;font-style:normal;font-size:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 4px}
 .gbc-chip.on canvas{border-color:#f4f4f5;transform:translateY(-3px)}
 .gbc-chip.on span{opacity:1}
+.gbc-edit{display:flex;gap:8px;justify-content:center;margin-top:12px}.gbc-edit[hidden]{display:none}.gbc-edit .gb-btn{padding:9px 14px;font-size:14px}

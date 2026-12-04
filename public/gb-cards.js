@@ -148,6 +148,7 @@
     if (style === "video" && !m.cardVid) style = "classic";
     GB.modal(`<h3 class="gb-h">${tr ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Use the classic card, or put your own photo or video behind it.</p>
       <div class="gbc-prev" id="gbcPrev"><span class="gb-mut">Making your card…</span></div>
+      <div class="gbc-edit" id="gbcEdit" hidden><button class="gb-btn gb-ghost" id="gbcChange"></button><button class="gb-btn gb-ghost" id="gbcRemove">🗑 Remove</button></div>
       <div class="gbc-styles" id="gbcStyles"></div>
       <input type="file" accept="image/*" id="gbcFile" hidden>
       <input type="file" accept="video/*,image/gif" id="gbcVid" hidden>
@@ -166,8 +167,8 @@
       else if ((s === "photo" && !C.photo) || (s === "video" && !C.vid)) { cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); }
       else drawCard(cx, s, 2.2, m, tr, C);
       b.onclick = () => {
-        if (s === "photo" && mine && (!C.photo || b.classList.contains("on"))) return document.getElementById("gbcFile").click();
-        if (s === "video" && mine && (!C.vid || b.classList.contains("on"))) return document.getElementById("gbcVid").click();
+        if (s === "photo" && mine && !C.photo) return document.getElementById("gbcFile").click();
+        if (s === "video" && mine && !C.vid) return document.getElementById("gbcVid").click();
         pick(s);
       };
     });
@@ -179,7 +180,7 @@
       try { const r = await GB.api("card-bg", { image: data }); m.cardBg = r.url || data; } catch (err) { return GB.toast(err.message, true); }
       C.photo = await loadImg(data);
       const chip = list.querySelector('[data-s="photo"]'); chip.querySelector("span").textContent = "Your photo"; const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "photo", 2.2, m, tr, C);
-      pick("photo"); GB.toast("Photo saved. It's your card background now.");
+      pick("photo"); GB.toast("Photo saved. It's your card background now."); e.target.value = "";
     };
     // your own video or GIF: trim to 5s and shrink on the phone, then upload a small MP4
     document.getElementById("gbcVid").onchange = async (e) => {
@@ -215,10 +216,23 @@
         const loop = () => { if (!cv.isConnected) return; const t = (performance.now() - t0) / 1000; drawCard(x, s, isAnim(s) ? t : 9, m, tr, C); if (isAnim(s)) raf = requestAnimationFrame(loop); };
         loop();
       }
+      const edit = document.getElementById("gbcEdit"), own = mine && ((s === "photo" && C.photo) || (s === "video" && C.vid));
+      edit.hidden = !own;
+      if (own) document.getElementById("gbcChange").textContent = s === "photo" ? "🔁 Change photo" : "🔁 Change video";
       const vid = isAnim(s) && pickMime();
       saveB.textContent = vid ? "Save video" : "Save image";
-      hint.textContent = s === "video" && mine ? "Tap Your video again to change it. Your first 5 seconds are used." : s === "photo" && mine ? "Tap Your photo again to change it." : vid ? "Saves a 5-second video. Post it to your story." : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : 'On a phone, tap Save, then choose "Save Image" or "Save to Photos".';
+      hint.textContent = s === "video" && mine ? "Your first 5 seconds are used." : s === "photo" && mine ? "" : vid ? "Saves a 5-second video. Post it to your story." : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : 'On a phone, tap Save, then choose "Save Image" or "Save to Photos".';
     }
+    document.getElementById("gbcChange").onclick = () => document.getElementById(style === "photo" ? "gbcFile" : "gbcVid").click();
+    document.getElementById("gbcRemove").onclick = async () => {
+      const kind = style;
+      try { await GB.api("card-bg/remove", { kind }); } catch (err) { return GB.toast(err.message, true); }
+      const chip = list.querySelector(`[data-s="${kind}"]`);
+      if (kind === "photo") { m.cardBg = null; C.photo = null; chip.querySelector("span").textContent = "＋ Photo"; }
+      else { if (C.vid) C.vid.pause(); m.cardVid = null; C.vid = null; chip.querySelector("span").textContent = "＋ Video"; const i = chip.querySelector("i"); if (i) i.remove(); }
+      const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); cx.textAlign = "left";
+      pick("classic"); GB.toast(kind === "photo" ? "Photo removed." : "Video removed.");
+    };
     const fname = `${m.name.replace(/[^\w-]/g, "")}-${tr ? "trade" : "pnl"}`;
     saveB.onclick = async () => {
       saveB.disabled = true;
