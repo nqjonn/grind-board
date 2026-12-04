@@ -191,6 +191,10 @@ app.post("/api/trade/delete", (req, res) => {
   res.json({ ok: true });
 });
 
+app.post("/api/notify", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  res.json({ count: S.joinWaitlist(u.id) });
+});
 app.post("/api/proof", (req, res) => {
   const u = auth(req, res); if (!u) return;
   const file = saveImage(req.body.image, u.id);

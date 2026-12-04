@@ -94,7 +94,7 @@ export function user(id, name, avatar) {
     u = db.users[id] = {
       id, name, avatar: avatar || null, photo: null, rules: [],
       key: crypto.randomBytes(16).toString("hex"),
-      joined: true, since: today(),
+      joined: true, since: today(), first: today(),
       color: PAL[Object.keys(db.users).length % PAL.length],
     };
     save();
@@ -173,6 +173,9 @@ export const leaderboard = () =>
     .map((u) => ({ id: u.id, name: u.name, avg: avg(u.id), streak: streak(u.id) }))
     .sort((a, b) => b.avg - a.avg || b.streak - a.streak);
 
+// ---------- "Notify me" list for upcoming features ----------
+export function joinWaitlist(uid) { db.waitlist ||= []; if (!db.waitlist.includes(uid)) { db.waitlist.push(uid); save(); } return db.waitlist.length; }
+
 // ---------- feed + proof ----------
 export function feed(uid, text) {
   db.feed.unshift({ userId: uid, text, at: Date.now() });
@@ -187,6 +190,41 @@ export function addProof(uid, file, caption) {
 }
 export const proofOut = (p) => ({ id: p.id, userId: p.userId, caption: p.caption, url: "uploads/" + p.file, at: p.at });
 
+// ---------- all-time stats (every round since someone joined) ----------
+const roundsList = () => [...(db.history || []).map((h) => ({ number: h.number, start: h.start })), { number: ensureRound().number, start: ensureRound().start }].sort((a, b) => (a.start < b.start ? -1 : 1));
+function roundOf(date, rs) { let r = rs[0]; for (const x of rs) if (x.start <= date) r = x; return r; }
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+function firstDate(u) {
+  if (u.first) return u.first;
+  let f = u.since || today();
+  for (const d of Object.keys(db.checkins)) if (db.checkins[d][u.id] && d < f) f = d;
+  for (const t of db.trades || []) if (t.userId === u.id && t.date < f) f = t.date;
+  return f;
+}
+export function allTime(uid) {
+  const u = db.users[uid], t = today(), rs = roundsList(), first = firstDate(u);
+  const tr = (db.trades || []).filter((x) => x.userId === uid);
+  const rec = { w: 0, l: 0, be: 0 }; let pnl = 0; const byDate = {};
+  for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += x.pnlNum || 0; byDate[x.date] = (byDate[x.date] || 0) + (x.pnlNum || 0); }
+  const perRound = {}; rs.forEach((r) => (perRound[r.number] = { number: r.number, pnl: 0, sum: 0, n: 0 }));
+  let sum = 0, n = 0, perfect = 0, run = 0, best = 0;
+  for (let d = first; d <= t; d = addDays(d, 1)) {
+    const c = getCheckin(uid, d);
+    const p = c ? (c.total ? Math.round((c.done.length / c.total) * 100) : 0) : d < t ? 0 : null;
+    if (p == null) continue;
+    sum += p; n++; const pr = perRound[roundOf(d, rs).number]; pr.sum += p; pr.n++;
+    if (p === 100) { perfect++; run++; best = Math.max(best, run); } else if (d < t) run = 0;
+  }
+  for (const [d, v] of Object.entries(byDate)) perRound[roundOf(d, rs).number].pnl += v;
+  let bestDay = null;
+  for (const [d, v] of Object.entries(byDate)) if (v > 0 && (!bestDay || v > bestDay.pnl)) { const r = roundOf(d, rs); bestDay = { pnl: Math.round(v), round: r.number, day: daysBetween(r.start, d) + 1 }; }
+  return {
+    pnl: Math.round(pnl), record: rec, rate: rec.w + rec.l ? Math.round((rec.w / (rec.w + rec.l)) * 100) : 0,
+    rules: n ? Math.round(sum / n) : 0, perfect, days: n, bestStreak: best, bestDay, since: first,
+    rounds: Object.values(perRound).filter((r) => r.n || r.pnl).map((r) => ({ number: r.number, pnl: Math.round(r.pnl), rules: r.n ? Math.round(r.sum / r.n) : 0 })),
+  };
+}
+
 // ---------- what the dashboard reads ----------
 export function state(key) {
   const r = ensureRound();
@@ -194,6 +232,7 @@ export function state(key) {
   const me = byKey(key);
   return {
     round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)) },
+    roundsPlayed: roundsList().length,
     checkinTime: fmt12(db.config.checkinTime) + " CT",
     members: members().map((u) => ({
       id: u.id,
@@ -205,10 +244,12 @@ export function state(key) {
       today: { done: getCheckin(u.id, t)?.done || [], result: getCheckin(u.id, t)?.result || null, pnl: getCheckin(u.id, t)?.pnl || "", title: getCheckin(u.id, t)?.note || "" },
       results: roundDates().map((d) => getCheckin(u.id, d)?.result || null),
       record: record(u.id),
+      allTime: allTime(u.id),
       trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at })),
     })),
     proofs: db.proofs.slice(-300).map(proofOut),
     feed: db.feed.slice(0, 20),
+    waitlist: { count: (db.waitlist || []).length, me: Boolean(me && (db.waitlist || []).includes(me.id)) },
     me: me?.id || null,
     login: Boolean(process.env.CLIENT_ID && process.env.CLIENT_SECRET),
   };
