@@ -45,6 +45,14 @@ export function save() {
 }
 export const data = () => db;
 
+// Wipe everything (people, rules, trades, check-ins, photos) but keep channel settings.
+export function wipeAll() {
+  const keep = db.config;
+  db = blank(); db.config = keep;
+  for (const f of fs.readdirSync(UPLOADS)) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} }
+  save();
+}
+
 // ---------- dates (always in the crew's timezone) ----------
 export function today() {
   return new Intl.DateTimeFormat("en-CA", {

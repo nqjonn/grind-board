@@ -351,6 +351,31 @@ client.once(Events.ClientReady, async (c) => {
 });
 
 // Used by the website when someone posts proof there.
+// Owner-only: delete recent messages in the board, wins and losses channels.
+export async function isOwner(uid) {
+  try { const g = await client.guilds.fetch(process.env.GUILD_ID); return g.ownerId === uid; } catch { return false; }
+}
+export async function clearChannels() {
+  const c = S.data().config, out = {};
+  for (const id of [...new Set([c.channelId, c.winsChannelId, c.lossesChannelId].filter(Boolean))]) {
+    let removed = 0, kept = 0;
+    try {
+      const ch = await client.channels.fetch(id);
+      for (let pass = 0; pass < 10; pass++) {
+        const msgs = await ch.messages.fetch({ limit: 100 });
+        if (!msgs.size) break;
+        let did = 0;
+        for (const m of msgs.values()) {
+          try { await m.delete(); removed++; did++; } catch { kept++; }
+        }
+        if (!did) break;
+      }
+      out[ch.name] = { removed, kept };
+    } catch (e) { out[id] = { error: e.message }; }
+  }
+  return out;
+}
+
 export async function postProofFromWeb(uid, file, caption) {
   const ch = await channel();
   if (!ch) return;

@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, postProofFromWeb, postResult } from "./bot.js";
+import { announce, postProofFromWeb, postResult, isOwner, clearChannels } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -205,6 +205,16 @@ app.get("/fonts/outfit.woff2", async (req, res) => {
     res.setHeader("Cache-Control", "public, max-age=2592000");
     res.end(outfitFont);
   } catch (e) { console.error("font", e.message); res.status(502).end(); }
+});
+
+// Owner-only fresh start: clear the Discord channels, then wipe all board data.
+app.post("/api/admin/wipe", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (!(await isOwner(u.id))) return res.status(403).json({ error: "Only the server owner can do this." });
+  const channels = req.body?.channels ? await clearChannels() : null;
+  S.wipeAll();
+  console.log("[admin] wiped by", u.id, JSON.stringify(channels));
+  res.json({ ok: true, channels });
 });
 
 app.post("/api/notify", (req, res) => {
