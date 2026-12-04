@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, announceJoin, postProofFromWeb, postResult, isOwner, clearChannels, postWelcome } from "./bot.js";
+import { announce, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -178,6 +178,9 @@ app.post("/api/trade", async (req, res) => {
   const t = S.data().trades.at(-1);
   if ("ABCDF".includes(req.body.grade) && req.body.grade) t.grade = req.body.grade;
   if (["calm", "neutral", "nervous", "tilted"].includes(req.body.mood)) t.mood = req.body.mood;
+  if (["long", "short"].includes(req.body.side)) t.side = req.body.side;
+  if (String(req.body.rr || "").trim()) t.rr = String(req.body.rr).trim().slice(0, 12);
+  t.accounts = S.accts({ accounts: req.body.accounts }); u.accounts = t.accounts;
   S.save();
   S.feed(u.id, `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
   // Optional screenshot: saved to the proof wall and attached to the #wins / #losses post.
@@ -186,16 +189,57 @@ app.post("/api/trade", async (req, res) => {
     file = saveImage(req.body.image, u.id);
     if (file) { proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : "")); t.img = file; S.save(); }
   }
-  res.json({ ok: true, trade: t, proof: proof ? S.proofOut(proof) : null });
-  postResult(u.id, result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
+  res.json({ ok: true, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
+  postResult(u.id, result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, trade: t, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
+});
+app.post("/api/settings", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (["total", "one"].includes(req.body.pnlShow)) u.pnlShow = req.body.pnlShow;
+  S.save(); res.json({ ok: true, pnlShow: u.pnlShow || "total" });
 });
 app.post("/api/trade/delete", (req, res) => {
   const u = auth(req, res); if (!u) return;
   const d = S.data();
   const i = (d.trades || []).findIndex((t) => t.id === req.body.id && t.userId === u.id);
   if (i < 0) return res.status(404).json({ error: "Trade not found." });
-  d.trades.splice(i, 1); S.save();
+  const [t] = d.trades.splice(i, 1); S.save();
   res.json({ ok: true });
+  unpostTrade(t).then(() => S.save()).catch(console.error);
+});
+// Edit a trade: change anything, then the old Discord post comes down and a fresh one goes up.
+app.post("/api/trade/edit", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const t = (S.data().trades || []).find((x) => x.id === req.body.id && x.userId === u.id);
+  if (!t) return res.status(404).json({ error: "Trade not found." });
+  const b = req.body;
+  if (!["win", "loss", "be"].includes(b.result)) return res.status(400).json({ error: "Pick Win, Loss or Break-even." });
+  if (!String(b.title || "").trim()) return res.status(400).json({ error: "Add a short title, like NQ long." });
+  t.result = b.result; t.title = String(b.title).trim().slice(0, 60); t.pnl = String(b.pnl || "").slice(0, 20); t.pnlNum = S.parsePnl(t.pnl, t.result);
+  t.grade = "ABCDF".includes(b.grade) && b.grade ? b.grade : null;
+  t.mood = ["calm", "neutral", "nervous", "tilted"].includes(b.mood) ? b.mood : null;
+  t.side = ["long", "short"].includes(b.side) ? b.side : null;
+  t.rr = String(b.rr || "").trim().slice(0, 12) || null;
+  t.accounts = S.accts({ accounts: b.accounts });
+  let proof = null;
+  if (b.image) {
+    const file = saveImage(b.image, u.id);
+    if (file) {
+      const old = S.data().proofs.find((p) => p.userId === u.id && t.img && p.file === t.img);
+      if (old) { old.file = file; old.caption = t.title + (t.pnl ? " " + t.pnl : ""); proof = old; }
+      else proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : ""));
+      t.img = file;
+    }
+  } else if (b.removeImage) t.img = null;
+  // Keep today's check-in in step when it's today's trade.
+  const c = S.getCheckin(u.id);
+  if (t.date === S.today() && c) Object.assign(c, { result: t.result, pnl: t.pnl, note: t.title });
+  S.save();
+  res.json({ ok: true, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
+  (async () => {
+    await unpostTrade(t);
+    const buf = t.img && fs.existsSync(path.join(S.UPLOADS, t.img)) ? fs.readFileSync(path.join(S.UPLOADS, t.img)) : null;
+    await postResult(u.id, t.result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, trade: t, file: buf ? t.img : null, buf });
+  })().catch(console.error);
 });
 
 // Fonts are served from this site, because Discord Activities block Google Fonts.

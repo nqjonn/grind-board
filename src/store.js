@@ -162,7 +162,14 @@ export function record(uid) {
   for (const t of roundTrades(uid)) { if (t.result === "win") r.w++; else if (t.result === "loss") r.l++; else if (t.result === "be") r.be++; }
   return r;
 }
-export const pnlTotal = (uid) => Math.round(roundTrades(uid).reduce((a, t) => a + (t.pnlNum || 0), 0) * 100) / 100;
+// What a trade counts as: one account's P&L × how many accounts copied it, unless the owner shows one account.
+export const accts = (t) => Math.max(1, Math.min(50, parseInt(t.accounts) || 1));
+export function eff(t) {
+  if (t.pnlNum == null) return null;
+  const u = db.users[t.userId];
+  return Math.round(t.pnlNum * (u?.pnlShow === "one" ? 1 : accts(t)) * 100) / 100;
+}
+export const pnlTotal = (uid) => Math.round(roundTrades(uid).reduce((a, t) => a + (eff(t) || 0), 0) * 100) / 100;
 
 export function pctFor(uid, date) {
   const u = db.users[uid];
@@ -220,7 +227,7 @@ export function allTime(uid) {
   const u = db.users[uid], t = today(), rs = roundsList(), first = firstDate(u);
   const tr = (db.trades || []).filter((x) => x.userId === uid);
   const rec = { w: 0, l: 0, be: 0 }; let pnl = 0; const byDate = {};
-  for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += x.pnlNum || 0; byDate[x.date] = (byDate[x.date] || 0) + (x.pnlNum || 0); }
+  for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += eff(x) || 0; byDate[x.date] = (byDate[x.date] || 0) + (eff(x) || 0); }
   const perRound = {}; rs.forEach((r) => (perRound[r.number] = { number: r.number, pnl: 0, sum: 0, n: 0 }));
   let sum = 0, n = 0, perfect = 0, run = 0, best = 0;
   for (let d = first; d <= t; d = addDays(d, 1)) {
@@ -249,9 +256,9 @@ export function badges(uid, at = allTime(uid)) {
   for (const t of tr) { if (t.result === "win") { run++; if (run >= 5) sniper = true; } else if (t.result === "loss") run = 0; }
   if (sniper) out.push("sniper");
   if (at.bestStreak >= 7) out.push("iron");
-  const wk = {}; for (const t of tr) wk[weekKey(t.date)] = (wk[weekKey(t.date)] || 0) + (t.pnlNum || 0);
+  const wk = {}; for (const t of tr) wk[weekKey(t.date)] = (wk[weekKey(t.date)] || 0) + (eff(t) || 0);
   const ws = Object.keys(wk).sort(); if (ws.some((w, i) => i && wk[ws[i - 1]] < 0 && wk[w] > 0)) out.push("comeback");
-  if (tr.some((t) => (t.pnlNum || 0) >= 1000)) out.push("bigwin");
+  if (tr.some((t) => (eff(t) || 0) >= 1000)) out.push("bigwin");
   if (tr.length >= 50) out.push("grinder");
   return out;
 }
@@ -286,7 +293,9 @@ export function state(key) {
       record: record(u.id),
       allTime: allTime(u.id),
       badges: badges(u.id),
-      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null })),
+      accounts: u.accounts || 1,
+      pnlShow: u.pnlShow === "one" ? "one" : "total",
+      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null, posted: Boolean(t.msgId) })),
     })),
     proofs: db.proofs.slice(-300).map(proofOut),
     feed: db.feed.slice(0, 20),

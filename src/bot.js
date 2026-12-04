@@ -46,15 +46,19 @@ const BE_LINES = ["Scratched it. Capital protected 🛡️", "Flat, but the plan
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // "P&L: +$598" (or the text they typed, like "+2R", if it isn't a dollar amount).
-function pnlLine(pnl, result) {
+function pnlLine(pnl, result, trade) {
   if (!pnl) return "";
   const n = S.parsePnl(pnl, result);
   if (n == null) return `P&L: ${pnl}`;
-  return `P&L: ${n < 0 ? "-" : "+"}$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const $ = (v) => `${v < 0 ? "-" : "+"}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const a = trade ? S.accts(trade) : 1;
+  if (a < 2) return `P&L: ${$(n)}`;
+  const u = S.data().users[trade.userId];
+  return u?.pnlShow === "one" ? `P&L: ${$(n)} per account · ${a} accounts` : `P&L: ${$(n * a)} · ${a} accounts × ${$(n)}`;
 }
 // Post a win or loss to the right channel.
 const MOODS = { calm: "😎 Calm", neutral: "😐 Neutral", nervous: "😬 Nervous", tilted: "😤 Tilted" };
-export async function postResult(uid, result, { title, pnl, grade, mood, file, buf } = {}) {
+export async function postResult(uid, result, { title, pnl, grade, mood, rr, side, trade, file, buf } = {}) {
   const u = S.data().users[uid];
   const R = RES[result];
   if (!R?.ch) return;
@@ -68,14 +72,22 @@ export async function postResult(uid, result, { title, pnl, grade, mood, file, b
     .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
     .setTitle(`${R.emoji} ${R.label.toUpperCase()}${title ? ` · ${title}` : ""}`)
     .setDescription(
-      (pnlLine(pnl, result) ? `## ${pnlLine(pnl, result)}\n` : "") +
+      (pnlLine(pnl, result, trade) ? `## ${pnlLine(pnl, result, trade)}\n` : "") +
       `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : pick(BE_LINES)}` +
-      (grade || mood ? `\nGrade **${grade || "–"}**${mood ? ` · ${MOODS[mood]}` : ""}` : "") +
+      (side || rr || grade || mood ? "\n" + [side ? (side === "long" ? "📈 Long" : "📉 Short") : "", rr ? `R:R **${rr}**` : "", grade ? `Grade **${grade}**` : "", mood ? MOODS[mood] : ""].filter(Boolean).join(" · ") : "") +
       `\n\n${(c?.total || u.rules.length) ? `Rules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  ` : ""}🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
   const msg = { embeds: [e], allowedMentions: { users: [] } };
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
   if (DASH) msg.components = [row(dashRow())];
-  await ch.send(msg);
+  const sent = await ch.send(msg);
+  // Remember the post so an edit or delete can replace it.
+  if (trade && sent) { trade.msgId = sent.id; trade.chId = ch.id; S.save(); }
+}
+// Take down a trade's Discord post (used when a trade is edited or deleted).
+export async function unpostTrade(t) {
+  if (!t?.msgId || !t.chId) return;
+  try { const ch = await client.channels.fetch(t.chId); await ch.messages.delete(t.msgId); } catch (e) { console.error("unpost", e.message); }
+  t.msgId = t.chId = null;
 }
 const resultModal = (result) => new ModalBuilder().setCustomId(`m:${result}`).setTitle(result === "win" ? "🟢 Log your win" : "🔴 Log your loss").addComponents(
   new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("title").setLabel("Title").setPlaceholder(result === "win" ? "NQ long" : "ES short").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(40)),
@@ -362,7 +374,7 @@ client.on(Events.InteractionCreate, async (i) => {
       const pnl = i.fields.getTextInputValue("pnl").trim(), title = i.fields.getTextInputValue("title").trim();
       S.setResult(u.id, r, pnl, title);
       S.feed(u.id, `${r === "win" ? "🟢 WIN" : "🔴 L"} · ${title}${pnl ? " " + pnl : ""}`);
-      await postResult(u.id, r, { title, pnl });
+      await postResult(u.id, r, { title, pnl, trade: (S.data().trades || []).filter((t) => t.userId === u.id).at(-1) });
       const where = S.data().config[RES[r].ch];
       if (i.isFromMessage()) await i.update({ content: `Logged ${RES[r].emoji} **${RES[r].label}**${where ? ` and posted in <#${where}>` : ""}. Got a screenshot? Use \`/proof result:${r}\`.`, components: [] });
       else await i.reply({ content: "Logged.", ephemeral: true });
