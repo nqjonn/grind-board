@@ -240,6 +240,22 @@ export function allTime(uid) {
   };
 }
 
+// ---------- badges (all time, small and earned) ----------
+const weekKey = (d) => { const x = new Date(d + "T12:00:00Z"); const k = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - k); return x.toISOString().slice(0, 10); };
+export function badges(uid, at = allTime(uid)) {
+  const tr = (db.trades || []).filter((t) => t.userId === uid).sort((a, b) => a.at - b.at);
+  const out = [];
+  let run = 0, sniper = false;
+  for (const t of tr) { if (t.result === "win") { run++; if (run >= 5) sniper = true; } else if (t.result === "loss") run = 0; }
+  if (sniper) out.push("sniper");
+  if (at.bestStreak >= 7) out.push("iron");
+  const wk = {}; for (const t of tr) wk[weekKey(t.date)] = (wk[weekKey(t.date)] || 0) + (t.pnlNum || 0);
+  const ws = Object.keys(wk).sort(); if (ws.some((w, i) => i && wk[ws[i - 1]] < 0 && wk[w] > 0)) out.push("comeback");
+  if (tr.some((t) => (t.pnlNum || 0) >= 1000)) out.push("bigwin");
+  if (tr.length >= 50) out.push("grinder");
+  return out;
+}
+
 // The screenshot logged with a trade (older trades: the proof photo posted within a minute of it).
 function tradeImg(t) {
   if (t.img) return "uploads/" + t.img;
@@ -269,7 +285,8 @@ export function state(key) {
       results: roundDates().map((d) => getCheckin(u.id, d)?.result || null),
       record: record(u.id),
       allTime: allTime(u.id),
-      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at, img: tradeImg(t) })),
+      badges: badges(u.id),
+      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null })),
     })),
     proofs: db.proofs.slice(-300).map(proofOut),
     feed: db.feed.slice(0, 20),

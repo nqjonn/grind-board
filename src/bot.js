@@ -53,7 +53,8 @@ function pnlLine(pnl, result) {
   return `P&L: ${n < 0 ? "-" : "+"}$${Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 // Post a win or loss to the right channel.
-export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
+const MOODS = { calm: "😎 Calm", neutral: "😐 Neutral", nervous: "😬 Nervous", tilted: "😤 Tilted" };
+export async function postResult(uid, result, { title, pnl, grade, mood, file, buf } = {}) {
   const u = S.data().users[uid];
   const R = RES[result];
   if (!R?.ch) return;
@@ -69,7 +70,25 @@ export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
     .setDescription(
       (pnlLine(pnl, result) ? `## ${pnlLine(pnl, result)}\n` : "") +
       `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : pick(BE_LINES)}` +
+      (grade || mood ? `\nGrade **${grade || "–"}**${mood ? ` · ${MOODS[mood]}` : ""}` : "") +
       `\n\n${(c?.total || u.rules.length) ? `Rules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  ` : ""}🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
+  const msg = { embeds: [e], allowedMentions: { users: [] } };
+  if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
+  if (DASH) msg.components = [row(dashRow())];
+  await ch.send(msg);
+  // Big wins ($1,000+) also get a shout-out in the main grind-board channel.
+  const n = result === "win" ? S.parsePnl(pnl, result) : null;
+  if (n != null && n >= 1000) await bigWin(u, uid, n, title, file, buf).catch(console.error);
+}
+async function bigWin(u, uid, n, title, file, buf) {
+  const ch = await channel("channelId");
+  if (!ch) return;
+  const amt = "$" + Math.round(n).toLocaleString("en-US");
+  const e = new EmbedBuilder()
+    .setColor(GREEN)
+    .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
+    .setTitle("🚨 BIG WIN ALERT")
+    .setDescription(`# +${amt}\n<@${uid}> just banked **+${amt}**${title ? ` on ${title}` : ""}. Rules first, then the bag 💰`);
   const msg = { embeds: [e], allowedMentions: { users: [] } };
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
   if (DASH) msg.components = [row(dashRow())];

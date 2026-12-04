@@ -176,6 +176,9 @@ app.post("/api/trade", async (req, res) => {
   if (!String(title || "").trim()) return res.status(400).json({ error: "Add a short title, like NQ long." });
   S.setResult(u.id, result, String(pnl || ""), String(title).trim());
   const t = S.data().trades.at(-1);
+  if ("ABCDF".includes(req.body.grade) && req.body.grade) t.grade = req.body.grade;
+  if (["calm", "neutral", "nervous", "tilted"].includes(req.body.mood)) t.mood = req.body.mood;
+  S.save();
   S.feed(u.id, `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
   // Optional screenshot: saved to the proof wall and attached to the #wins / #losses post.
   let proof = null, file = null;
@@ -184,7 +187,7 @@ app.post("/api/trade", async (req, res) => {
     if (file) { proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : "")); t.img = file; S.save(); }
   }
   res.json({ ok: true, trade: t, proof: proof ? S.proofOut(proof) : null });
-  postResult(u.id, result, { title: t.title, pnl: t.pnl, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
+  postResult(u.id, result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
 });
 app.post("/api/trade/delete", (req, res) => {
   const u = auth(req, res); if (!u) return;
