@@ -163,21 +163,26 @@
 
   // ---------- saving ----------
   const blobToData = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
+  // Phones: share sheet if allowed (has "Save Video"/"Save Image"). Inside Discord that's blocked, so the card
+  // is uploaded and opened on our save page in the phone's browser, which has one big Save button.
+  const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  GB.savePage = (full) => full.replace(/\/uploads\//, "/save?f=");
   async function saveBlob(blob, name) {
     const file = new File([blob], name, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    if (!GB.demo) {
+    if (!GB.demo && (GB.inDiscord || isPhone)) {
       try {
         const r = await GB.api("card-media", { data: await blobToData(blob) });
-        if (GB.inDiscord && GB.openExternal) { await GB.openExternal(r.full); return; }
-        if (window.open(r.full, "_blank")) return;
-      } catch (e) { console.error(e); if (GB.inDiscord) { GB.toast("Couldn't open it. Try again.", true); return; } }
+        const url = GB.savePage(r.full || location.origin + r.url);
+        if (GB.inDiscord && GB.openExternal) { await GB.openExternal(url); return; }
+        if (window.open(url, "_blank")) return;
+        location.href = url; return;
+      } catch (e) { console.error(e); GB.toast(/big/.test(e.message || "") ? e.message : "Couldn't open it. Try again.", true); return; }
     }
-    if (GB.inDiscord) return;
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   }
   const pickMime = () => window.MediaRecorder ? ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) : null;
-  async function record(drawAt, w, h, onProgress, bitrate = 7e6) {
+  async function record(drawAt, w, h, onProgress, bitrate = 14e6) {
     const mime = pickMime(); if (!mime) return null;
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d");
     const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate }), chunks = [];
@@ -189,7 +194,7 @@
     rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop());
     return new Blob(chunks, { type: mime.split(";")[0] });
   }
-  // Your clip becomes a 5-second 720x900 file on the phone (small, plays everywhere). Short clips loop.
+  // Your clip becomes a 5-second 1080x1920 file on the phone (full story quality, plays everywhere). Short clips loop.
   async function shrinkClip(file, onProgress) {
     let drawFrame, cleanup = () => {};
     if (file.type === "image/gif") {
@@ -198,16 +203,16 @@
       const n = dec.tracks.selectedTrack.frameCount, frames = [];
       for (let i = 0; i < n && i < 300; i++) { const { image } = await dec.decode({ frameIndex: i }); frames.push({ img: image, d: (image.duration || 100000) / 1e6 }); }
       const total = frames.reduce((a, f) => a + f.d, 0) || 1;
-      drawFrame = (x, t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 0, 0, 720, 900); };
+      drawFrame = (x, t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 0, 0, 1080, 1920); };
       cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
     } else {
       const url = URL.createObjectURL(file), v = await prepVideo(url);
       v.currentTime = 0; await v.play().catch(() => {});
-      drawFrame = (x) => { const f = vidFrame(v); if (f) coverDraw(x, f, 0, 0, 720, 900); };
+      drawFrame = (x) => { const f = vidFrame(v); if (f) coverDraw(x, f, 0, 0, 1080, 1920); };
       cleanup = () => { v.pause(); v.remove(); URL.revokeObjectURL(url); };
     }
-    if (!pickMime()) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
-    const blob = await record((x, t) => { x.fillStyle = "#000"; x.fillRect(0, 0, 720, 900); drawFrame(x, t); }, 720, 900, onProgress, 4e6);
+    if (!pickMime()) { cleanup(); return file.size < 19e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
+    const blob = await record((x, t) => { x.fillStyle = "#000"; x.fillRect(0, 0, 1080, 1920); drawFrame(x, t); }, 1080, 1920, onProgress, 12e6);
     cleanup(); return blob;
   }
 
@@ -266,7 +271,7 @@
       if (own) document.getElementById("gbcChange").textContent = s === "photo" ? "🔁 Change photo" : "🔁 Change video";
       const vid = moving(s) && pickMime();
       saveB.textContent = vid ? "Save video" : "Save image";
-      hint.textContent = s === "video" ? "Saves a 5-second video, story size." : s === "photo" ? "Story size, ready for Instagram." : s === "trade" ? (tr ? "Uses the screenshot from this trade." : "Uses your latest trade screenshot.") : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : "";
+      hint.textContent = s === "video" ? (GB.inDiscord ? "Saves a 5-second 1080p video. Opens in your browser, then tap Save video." : "Saves a 5-second 1080p video, story size.") : s === "photo" ? "Story size, ready for Instagram." : s === "trade" ? (tr ? "Uses the screenshot from this trade." : "Uses your latest trade screenshot.") : GB.inDiscord ? "Opens in your browser, then tap Save image." : "";
     }
 
     // uploads
@@ -305,7 +310,7 @@
     const fname = `${m.name.replace(/[^\w-]/g, "")}-${tr ? "trade" : "pnl"}`;
     async function make(story, onProgress) {
       const [w, h] = sizeOf(style, story);
-      if (moving(style) && pickMime()) { const k = 720 / W; return record((x, t) => { x.setTransform(k, 0, 0, k, 0, 0); render(x, style, t, m, tr, C, story); }, 720, Math.round(h * k), onProgress); }
+      if (moving(style) && pickMime()) return record((x, t) => render(x, style, t, m, tr, C, story), w, h, onProgress);
       const cv = document.createElement("canvas"); cv.width = w; cv.height = h; render(cv.getContext("2d"), style, 9, m, tr, C, story);
       return new Promise((r) => cv.toBlob(r, "image/png"));
     }

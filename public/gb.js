@@ -398,15 +398,16 @@
       try {
         const r = await api("recap-image", { image: dataUrl });
         // Inside Discord: open the image in the phone's browser, where press-and-hold saves it. Never leave the Activity.
-        if (GB.inDiscord) { const { sdk } = await getSdk(); await sdk.commands.openExternalLink({ url: r.full }); return; }
-        if (window.open(r.full, "_blank")) return;
+        const page = (r.full || location.origin + r.url).replace(/\/uploads\//, "/save?f=");
+        if (GB.inDiscord) { const { sdk } = await getSdk(); await sdk.commands.openExternalLink({ url: page }); return; }
+        if (window.open(page, "_blank")) return;
       } catch (e) { console.error("save image", e); if (GB.inDiscord) { GB.toast("Couldn't open the image. Try again.", true); return; } }
     }
     if (GB.inDiscord) return;
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   };
   function cardUI(url, alt, name) {
-    document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(alt)}"><button class="gb-btn gb-wide" id="gbSaveImg">Save image</button><p class="gb-mut gb-sm">${GB.inDiscord ? "Opens the image in your browser. Press and hold it, then tap Save to Photos." : 'On a phone, tap Save image, then choose "Save Image" or "Save to Photos".'}</p>`;
+    document.getElementById("gbRc").innerHTML = `<img src="${url}" alt="${esc(alt)}"><button class="gb-btn gb-wide" id="gbSaveImg">Save image</button><p class="gb-mut gb-sm">${GB.inDiscord ? "Opens in your browser, then tap Save image." : 'On a phone, tap Save image, then choose "Save Image" or "Save to Photos".'}</p>`;
     document.getElementById("gbSaveImg").onclick = async () => { const b = document.getElementById("gbSaveImg"); b.textContent = "Opening…"; try { await GB.saveImage(url, name); } finally { b.textContent = "Save image"; } };
   }
   GB.showGroupRecap = async () => {
