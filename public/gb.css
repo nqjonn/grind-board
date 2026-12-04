@@ -210,3 +210,4 @@
 .crew>*,.st.big>*{transition:transform .2s ease-out}
 .crew.lift>*,.st.big.lift>*{transform:translateZ(30px)}
 .crew,.st.big{transform-style:preserve-3d}
+.fin-note{margin:10px 0 0;font-size:12px;color:#6b6b72}
