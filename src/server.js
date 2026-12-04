@@ -76,6 +76,7 @@ app.get("/auth/callback", async (req, res) => {
 });
 // ---------- Running inside Discord (Activity) ----------
 app.get("/api/config", (req, res) => res.json({ clientId: CLIENT_ID || null }));
+app.post("/api/client-log", (req, res) => { console.log("[activity]", JSON.stringify(req.body).slice(0, 400)); res.json({ ok: true }); });
 // The Activity gets a one-time code from Discord; we swap it for a token and a Grind Board session.
 app.post("/api/activity-token", async (req, res) => {
   try {
