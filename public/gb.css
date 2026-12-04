@@ -189,3 +189,24 @@
 .fin-tr{display:inline-flex;align-items:center;gap:8px}
 .fin-ed{width:30px;height:30px;border-radius:9px;background:#232327;font-size:14px}
 .gb-ac{display:inline-block;padding:1px 7px;border-radius:6px;background:#1e1b4b;color:#c7d2fe;font:700 11px/1.5 Outfit,system-ui,sans-serif;vertical-align:1px}
+
+/* ---------- green P&L tiles: shine + tilt ---------- */
+.crew,.st.big{will-change:transform}
+.crew::before,.st.big::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+ background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.22) 50%,transparent 62%);background-size:260% 100%;background-position:160% 0;animation:gbShine 5s ease-in-out infinite}
+.crew::after,.st.big::after{background:radial-gradient(420px circle at var(--gx,50%) var(--gy,0%),rgba(255,255,255,.22),transparent 55%)!important}
+.crew.lift,.st.big.lift{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 40px 80px -30px rgba(22,193,114,.8)}
+.crew.neg.lift,.st.big.neg.lift{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 40px 80px -30px rgba(240,65,77,.8)}
+@keyframes gbShine{0%,60%{background-position:160% 0}100%{background-position:-60% 0}}
+@media (prefers-reduced-motion:reduce){.crew::before,.st.big::before{animation:none}}
+
+/* ---------- green P&L cards: tilt + spinning edge, like the Games card ---------- */
+.crew::before,.st.big::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;padding:1.5px;
+ background:conic-gradient(from var(--a),rgba(255,255,255,.9),rgba(255,255,255,.35) 8%,rgba(255,255,255,0) 22%,rgba(255,255,255,0) 100%);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+ animation:spin 6s linear infinite!important}
+.crew::after,.st.big::after{background:radial-gradient(260px circle at var(--gx,50%) var(--gy,0%),rgba(255,255,255,.16),rgba(255,255,255,.05) 45%,transparent 70%)!important;opacity:0!important;transition:opacity .35s!important}
+.crew.lift::after,.st.big.lift::after{opacity:1!important}
+.crew>*,.st.big>*{transition:transform .2s ease-out}
+.crew.lift>*,.st.big.lift>*{transform:translateZ(30px)}
+.crew,.st.big{transform-style:preserve-3d}
