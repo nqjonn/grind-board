@@ -232,7 +232,7 @@
           <input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 or -120 (optional)" value="${esc(d.pnl || "")}">
           <label class="gb-attach" id="gbTdrop"><input type="file" accept="image/*" id="gbTimg" hidden>${tradeImg ? `<img src="${tradeImg}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" data-a="clrimg" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
           <p class="gb-err" id="gbTerr"></p><button class="gb-btn gb-wide" data-a="log">Log trade</button>
-          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}</span><b>${esc(t.pnl || "")}</b><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
+          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
         </section>
         <section class="gb-sec"><div class="gb-row"><h4>My rules</h4><button class="gb-link" data-a="edit">${editing ? "Done" : "Edit"}</button></div>
           ${editing ? me.rules.map((r, k) => `<div class="gb-ed"><input class="gb-in" data-k="${k}" value="${esc(r)}" maxlength="70" aria-label="Rule ${k + 1}"><button data-a="delrule" data-k="${k}" aria-label="Delete rule">🗑</button></div>`).join("") : me.rules.map((r, k) => `<div class="gb-li">${k + 1}. ${esc(r)}</div>`).join("")}
@@ -241,6 +241,7 @@
         <section class="gb-sec gb-grid2">
           <label class="gb-btn gb-ghost">🖼️ Profile photo<input type="file" accept="image/*" id="gbAv" hidden></label>
           <button class="gb-btn gb-ghost" data-a="recap">📱 My recap card</button>
+          <button class="gb-btn gb-ghost" data-a="pnlcard">💵 My P&L card</button>
           <button class="gb-btn gb-ghost" data-a="logout">Log out</button>
         </section>`;
     }
@@ -270,6 +271,8 @@
         if (a === "addrule") { const i = el.querySelector("#gbNew"); const v = i.value.trim(); if (!v) return i.focus(); if (me.rules.length >= 20) return GB.toast("Max 20 rules.", true); me.rules.push(v); saveRules(me); refresh(); el.querySelector("#gbNew").focus(); return; }
         if (a === "proof") return GB.uploadProof();
         if (a === "recap") return GB.showRecap(me);
+        if (a === "pnlcard") return GB.showPnlCard(me);
+        if (a === "tcard") return GB.showPnlCard(me, me.trades.find((t) => String(t.id) === b.dataset.id));
         if (a === "logout") { if (GB.demo) { S.me = null; store.set("gb_demo_me", null); } else { await api("logout"); keep(null); S.me = null; } render(S); return refresh(); }
       }));
       const t = el.querySelector("#gbTitle"), p = el.querySelector("#gbPnl");
@@ -329,11 +332,64 @@
     modal(`<div class="gb-drh" style="border:0">${GB.avatar(m, 64)}<div><h3 class="gb-h">${esc(m.name)}</h3><span class="gb-mut">🔥 ${GB.streak(m)}-day streak · best ${GB.best(m)}</span></div></div>
       <div class="gb-grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 4px">${[["Rules", GB.avg(m) + "%"], ["P&L", GB.money(GB.pnl(m))], ["W–L", GB.rec(m).w + "–" + GB.rec(m).l], ["Win rate", GB.winRate(m) + "%"]].map(([l, v]) => `<div class="gb-tr" style="display:block"><span class="gb-mut gb-sm">${l}</span><b style="display:block;font-size:20px">${v}</b></div>`).join("")}</div>
       <section class="gb-sec"><h4>Rules today · ${m.today.done.length}/${m.rules.length}</h4>${m.rules.map((r, k) => `<div class="gb-rule ${m.today.done.includes(k) ? "y" : ""}" style="cursor:default"><span class="gb-ck">✓</span>${esc(r)}</div>`).join("")}</section>
-      ${tr.length ? `<section class="gb-sec"><h4>Recent trades</h4><div class="gb-trades">${tr.map((t) => `<div class="gb-tr ${t.result}" style="grid-template-columns:minmax(0,1fr) auto"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)} <span class="gb-mut gb-sm">· day ${t.day}</span></span><b>${esc(t.pnl || "")}</b></div>`).join("")}</div></section>` : ""}
+      ${tr.length ? `<section class="gb-sec"><h4>Recent trades</h4><div class="gb-trades">${tr.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)} <span class="gb-mut gb-sm">· day ${t.day}</span></span><b>${esc(t.pnl || "")}</b><button data-tcard="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button></div>`).join("")}</div></section>` : ""}
       ${ps.length ? `<section class="gb-sec"><h4>Proof</h4><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">${ps.map((p) => `<img src="${esc(p.url)}" alt="${esc(p.caption)}" style="width:100%;border-radius:10px">`).join("")}</div></section>` : ""}
-      <div class="gb-grid2" style="margin-top:16px"><button class="gb-btn" id="gbRcB">📱 Recap card</button>${mine ? `<button class="gb-btn gb-ghost" id="gbEdB">Edit my profile</button>` : ""}</div>`);
+      <div class="gb-grid2" style="margin-top:16px"><button class="gb-btn" id="gbRcB">📱 Recap card</button><button class="gb-btn" id="gbPcB">💵 P&L card</button>${mine ? `<button class="gb-btn gb-ghost" id="gbEdB">Edit my profile</button>` : ""}</div>`);
     document.getElementById("gbRcB").onclick = () => GB.showRecap(m);
+    document.getElementById("gbPcB").onclick = () => GB.showPnlCard(m);
+    document.querySelectorAll("[data-tcard]").forEach((b) => (b.onclick = () => GB.showPnlCard(m, m.trades.find((t) => String(t.id) === b.dataset.tcard))));
     const e = document.getElementById("gbEdB"); e && (e.onclick = () => { closeModal(); drawer.open(); });
+  };
+  // ---------- P&L card (1080x1350): big glowing number, green when up, red when down ----------
+  GB.pnlCard = async (m, t) => {
+    const T = GB.recapTheme, H = T.head || "Inter", B = T.body || H, R = S.round;
+    await Promise.all([document.fonts.load(`800 120px ${H}`), document.fonts.load(`600 40px ${B}`)]).catch(() => {});
+    const W = 1080, Ht = 1350, c = document.createElement("canvas"); c.width = W; c.height = Ht; const x = c.getContext("2d");
+    const f = (w, s, fam = H) => `${w} ${s}px ${fam}, Inter, sans-serif`;
+    const v = t ? t.pnlNum || 0 : GB.pnl(m);
+    const res = t ? t.result : v > 0 ? "win" : v < 0 ? "loss" : "be";
+    const col = res === "win" ? "#2ee88a" : res === "loss" ? "#ff4d5e" : "#c9c9cf";
+    const glow = res === "win" ? "46,232,138" : res === "loss" ? "255,77,94" : "201,201,207";
+    // background: black card with a soft colored glow in the bottom-left, like a lit edge
+    x.fillStyle = "#000"; x.fillRect(0, 0, W, Ht);
+    x.save(); roundRect(x, 36, 36, W - 72, Ht - 72, 64); x.clip();
+    x.fillStyle = "#0a0a0b"; x.fillRect(0, 0, W, Ht);
+    let gr = x.createRadialGradient(80, Ht - 40, 0, 80, Ht - 40, 900); gr.addColorStop(0, `rgba(${glow},.42)`); gr.addColorStop(0.45, `rgba(${glow},.12)`); gr.addColorStop(1, `rgba(${glow},0)`); x.fillStyle = gr; x.fillRect(0, 0, W, Ht);
+    gr = x.createRadialGradient(W - 60, 60, 0, W - 60, 60, 600); gr.addColorStop(0, `rgba(${glow},.10)`); gr.addColorStop(1, `rgba(${glow},0)`); x.fillStyle = gr; x.fillRect(0, 0, W, Ht);
+    x.restore();
+    x.strokeStyle = "rgba(255,255,255,.09)"; x.lineWidth = 3; roundRect(x, 36, 36, W - 72, Ht - 72, 64); x.stroke();
+    // top row: brand + round
+    x.fillStyle = "#f4f4f5"; x.font = f(800, 38); x.fillText("🔥 Grind Board", 100, 140);
+    x.fillStyle = "#8b8b92"; x.font = f(600, 32, B); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 100, 140); x.textAlign = "left";
+    // person
+    const ax = 160, ay = 290, ar = 60;
+    x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, Math.PI * 2); x.fillStyle = "#1f1f23"; x.fill(); x.clip(); let ok = false;
+    if (m.avatar) { try { const im = await new Promise((r2, j) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => r2(i); i.onerror = j; i.src = m.avatar; }); x.drawImage(im, ax - ar, ay - ar, ar * 2, ar * 2); ok = true; } catch (e) {} }
+    if (!ok) { x.fillStyle = "#fff"; x.font = f(800, 64); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 4); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
+    x.restore();
+    x.fillStyle = "#f4f4f5"; let s = 64; x.font = f(800, s); while (x.measureText(m.name).width > 700 && s > 30) { s -= 4; x.font = f(800, s); } x.fillText(m.name, 250, 285);
+    x.fillStyle = "#8b8b92"; x.font = f(600, 32, B); x.fillText(`🔥 ${GB.streak(m)}-day streak`, 250, 332);
+    // label
+    x.fillStyle = "#d4d4d8"; x.font = f(700, 46, B);
+    const label = t ? (t.title || (res === "win" ? "Win" : "Loss")) : "P&L this round";
+    let ls = 46; while (x.measureText(label).width > 880 && ls > 26) { ls -= 2; x.font = f(700, ls, B); } x.fillText(label, 100, 530);
+    // the big number (or WIN / LOSS when no amount was entered)
+    const big = t && !t.pnlNum ? (res === "win" ? "WIN" : res === "loss" ? "LOSS" : "BREAKEVEN") : GB.money(v);
+    let bs = 230; x.font = f(800, bs); while (x.measureText(big).width > 880 && bs > 80) { bs -= 6; x.font = f(800, bs); }
+    x.save(); x.shadowColor = `rgba(${glow},.75)`; x.shadowBlur = 70; x.fillStyle = col; x.fillText(big, 92, 800); x.shadowBlur = 25; x.fillText(big, 92, 800); x.restore();
+    // pill (W / L) for a single trade
+    if (t) { const pt = res === "win" ? "W" : res === "loss" ? "L" : "BE", pw = 120; x.fillStyle = `rgba(${glow},.16)`; roundRect(x, 100, 870, pw, 72, 36); x.fill(); x.strokeStyle = `rgba(${glow},.5)`; x.lineWidth = 2; x.stroke(); x.fillStyle = col; x.font = f(800, 40); x.textAlign = "center"; x.fillText(pt, 100 + pw / 2, 920); x.textAlign = "left"; }
+    // bottom stats
+    const rc = GB.rec(m), wl = `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`;
+    x.fillStyle = "#e4e4e7"; x.font = f(700, 38, B); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, 100, 1180);
+    x.fillStyle = "#6b6b72"; x.font = f(600, 30, B); x.fillText(t ? wl : "NqJonn's Community", 100, 1236);
+    if (t) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - 100, 1236); x.textAlign = "left"; }
+    return c.toDataURL("image/png");
+  };
+  GB.showPnlCard = async (m, t) => {
+    modal(`<h3 class="gb-h">${t ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Green when you're up, red when you're down. Save it and post it.</p><div class="gb-rc" id="gbRc"><span class="gb-mut">Making your card…</span></div>`);
+    try { const url = await GB.pnlCard(m, t); cardUI(url, t ? "Trade card" : m.name + " P&L card", `${m.name.replace(/[^\w-]/g, "")}-${t ? "trade" : "pnl"}.png`); }
+    catch (e) { console.error(e); document.getElementById("gbRc").innerHTML = `<p class="gb-mut">Couldn't make the card. Try again.</p>`; }
   };
   // Save an image so it works on phones: share sheet first (has "Save Image"), then a real link, then a download.
   GB.saveImage = async (dataUrl, name) => {

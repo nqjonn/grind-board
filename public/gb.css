@@ -54,3 +54,5 @@
 @media (prefers-reduced-motion:reduce){.gb-dr,.gb-toast,.gb-drbg{transition:none}.gb-ov.on,.gb-md,.gb-logo{animation:none}}
 .gb-attach{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;margin:6px 0;padding:8px;border:1.5px dashed var(--d-line);border-radius:var(--d-rad);cursor:pointer;font:600 14px var(--d-font);transition:border-color .2s}
 .gb-attach:hover,.gb-attach.hov{border-color:var(--d-acc)}.gb-attach img{height:56px;border-radius:8px}.gb-attach button{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;border:1px solid var(--d-line);background:var(--d-card);color:var(--d-ink);cursor:pointer}
+
+.gb-tr:has(button + button){grid-template-columns:minmax(0,1fr) auto 36px 36px}

@@ -6,7 +6,7 @@
 <title>Grind Board</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="gb.css?v=5">
+<link rel="stylesheet" href="gb.css?v=6">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -87,7 +87,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <header class="wrap head">
   <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Grind Board</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#5c5c62" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
-    <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
+    <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
   <div class="t rv" style="transition-delay:.16s"><h3 style="font-size:18px;margin-bottom:6px">Live</h3><div class="feedt" id="feed"></div></div>
 </header>
@@ -176,7 +176,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 </style>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
 
-<script src="gb.js?v=5"></script>
+<script src="gb.js?v=6"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
@@ -214,6 +214,7 @@ function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");const R=S.round
 $("up").onclick=GB.openProfile;
 $("crewCard").onclick=$("crewCard2").onclick=GB.showGroupRecap;
 $("myCard").onclick=()=>{const me=GB.me();me?GB.showRecap(me):GB.openProfile()};
+$("pnlCard").onclick=()=>{const me=GB.me();me?GB.showPnlCard(me):GB.openProfile()};
 
 function drawCal(){const R=S.round,m=GB.byId(calSel);if(!m)return;
  $("pick").innerHTML=S.members.map(x=>`<button class="pk ${x.id===calSel?'on':''}" data-c="${E(x.id)}" aria-pressed="${x.id===calSel}">${GB.avatar(x,30)}${E(x.name)}</button>`).join("");
