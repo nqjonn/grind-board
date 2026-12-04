@@ -205,7 +205,7 @@ app.post("/api/proof", (req, res) => {
 app.post("/api/recap-image", (req, res) => {
   const file = saveImage(req.body.image, "recap");
   if (!file) return res.status(400).json({ error: "Couldn't save the image." });
-  res.json({ url: "/uploads/" + file });
+  res.json({ url: "/uploads/" + file, full: (DASH || "").replace(/\/$/, "") + "/uploads/" + file });
 });
 
 app.post("/api/avatar", (req, res) => {
