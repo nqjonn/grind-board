@@ -1,0 +1,359 @@
+// The Discord side: slash commands, check-in buttons, daily posts.
+import fs from "fs";
+import path from "path";
+import cron from "node-cron";
+import {
+  Client, GatewayIntentBits, Events, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
+  ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, AttachmentBuilder,
+  ModalBuilder, TextInputBuilder, TextInputStyle,
+} from "discord.js";
+import * as S from "./store.js";
+
+const DASH = (process.env.DASHBOARD_URL || "").replace(/\/$/, "");
+const FLAME = 0xff5a1f, GREEN = 0x2ee67a;
+
+export const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+// ---------- helpers ----------
+const bar = (p) => "▰".repeat(Math.round(p / 10)) + "▱".repeat(10 - Math.round(p / 10));
+const who = (i) => S.user(i.user.id, i.member?.displayName || i.user.globalName || i.user.username, i.user.displayAvatarURL({ size: 256, extension: "png" }));
+const dashRow = (label = "Open dashboard", key) =>
+  DASH ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(key ? `${DASH}/auth/key?k=${key}` : DASH) : null;
+const row = (...b) => new ActionRowBuilder().addComponents(b.filter(Boolean));
+async function channel(kind = "channelId") {
+  const c = S.data().config;
+  const id = c[kind] || c.channelId; // wins/losses fall back to the main channel
+  if (!id) return null;
+  try { return await client.channels.fetch(id); } catch { return null; }
+}
+const RES = {
+  win: { emoji: "🟢", label: "Win", color: GREEN, ch: "winsChannelId" },
+  loss: { emoji: "🔴", label: "Loss", color: 0xff3b5c, ch: "lossesChannelId" },
+  be: { emoji: "⚪", label: "Break-even", color: 0x9b9ba6, ch: "channelId" },
+  none: { emoji: "💤", label: "No trades", color: 0x9b9ba6, ch: null },
+};
+const resultRow = () => row(
+  new ButtonBuilder().setCustomId("r:win").setLabel("Win").setEmoji("🟢").setStyle(ButtonStyle.Success),
+  new ButtonBuilder().setCustomId("r:loss").setLabel("Loss").setEmoji("🔴").setStyle(ButtonStyle.Danger),
+  new ButtonBuilder().setCustomId("r:be").setLabel("Break-even").setEmoji("⚪").setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId("r:none").setLabel("No trades").setEmoji("💤").setStyle(ButtonStyle.Secondary));
+
+const WIN_LINES = ["Green day. Rules followed, money made 💰", "Discipline pays 📈", "That's how it's done 🔥", "Followed the plan, got paid 🧠", "Another one in the bag 💪"];
+const LOSS_LINES = ["Red day, but rules > results 🛡️", "Took the L the right way. Back tomorrow 💯", "Losses are tuition. Lesson logged 📓", "Small loss, plan followed. That's a win long term 🧱", "Stopped out, not knocked out 🥊"];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// Post a win or loss to the right channel.
+export async function postResult(uid, result, { title, pnl, file, buf } = {}) {
+  const u = S.data().users[uid];
+  const R = RES[result];
+  if (!R?.ch) return;
+  const ch = await channel(R.ch);
+  if (!ch) return;
+  const c = S.getCheckin(uid);
+  const pct = c?.total ? Math.round((c.done.length / c.total) * 100) : 0;
+  const rec = S.record(uid);
+  const e = new EmbedBuilder()
+    .setColor(R.color)
+    .setAuthor({ name: `${u.name} · ${dayLine()}`, iconURL: u.avatar || undefined })
+    .setTitle(`${R.emoji} ${R.label.toUpperCase()}${title ? ` · ${title}` : ""}${pnl ? `  ${pnl}` : ""}`)
+    .setDescription(
+      `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : "Flat day."}` +
+      `\n\nRules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
+  const msg = { embeds: [e], allowedMentions: { users: [] } };
+  if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
+  if (DASH) msg.components = [row(dashRow())];
+  await ch.send(msg);
+}
+const resultModal = (result) => new ModalBuilder().setCustomId(`m:${result}`).setTitle(result === "win" ? "🟢 Log your win" : "🔴 Log your loss").addComponents(
+  new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("title").setLabel("Title").setPlaceholder(result === "win" ? "NQ long" : "ES short").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(40)),
+  new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId("pnl").setLabel("P&L (optional)").setPlaceholder(result === "win" ? "+$450 or +2R" : "-$120 or -1R").setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(20)));
+
+const dayLine = () => `Day ${Math.min(S.dayNum(), S.ensureRound().length)} of ${S.ensureRound().length}`;
+
+// ---------- the personal checklist (only the person sees it) ----------
+function checklist(u) {
+  const c = S.getCheckin(u.id);
+  const done = new Set(c?.done || []);
+  const pct = u.rules.length ? Math.round((done.size / u.rules.length) * 100) : 0;
+  const embed = new EmbedBuilder()
+    .setColor(pct === 100 ? GREEN : FLAME)
+    .setAuthor({ name: `${u.name} · ${dayLine()}` })
+    .setTitle(pct === 100 ? "💯 Perfect day. Every rule hit." : "Tap each rule you hit today")
+    .setDescription(u.rules.map((r, i) => `${done.has(i) ? "✅" : "⬜"}  ${r}`).join("\n"))
+    .addFields({ name: "Progress", value: `\`${bar(pct)}\` **${done.size}/${u.rules.length}** · ${pct}%  ·  🔥 ${S.streak(u.id)}-day streak` });
+  const btns = u.rules.map((r, i) =>
+    new ButtonBuilder().setCustomId(`t:${i}`).setLabel(`${i + 1}. ${r}`.slice(0, 80)).setStyle(done.has(i) ? ButtonStyle.Success : ButtonStyle.Secondary));
+  const rows = [];
+  for (let i = 0; i < btns.length; i += 5) rows.push(row(...btns.slice(i, i + 5)));
+  rows.push(row(new ButtonBuilder().setCustomId("submit").setLabel("Submit check-in").setEmoji("🚀").setStyle(ButtonStyle.Primary), dashRow("Dashboard", u.key)));
+  return { embeds: [embed], components: rows };
+}
+
+// Post to the channel when someone finishes (only when their score goes up).
+export async function announce(uid) {
+  const u = S.data().users[uid];
+  const c = S.getCheckin(uid);
+  if (!u || !c) return;
+  const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
+  if (pct <= c.posted) return;
+  c.posted = pct; S.save();
+  S.feed(uid, pct === 100 ? `hit ${c.done.length}/${c.total} · perfect day 🔥` : `checked in ${c.done.length}/${c.total}`);
+  const ch = await channel();
+  if (!ch) return;
+  const missed = u.rules.filter((_, i) => !c.done.includes(i));
+  const e = new EmbedBuilder()
+    .setColor(pct === 100 ? GREEN : FLAME)
+    .setThumbnail(u.photo && DASH ? `${DASH}/uploads/${u.photo}` : u.avatar)
+    .setDescription(
+      (pct === 100 ? `💯 <@${uid}> **PERFECT DAY** — all ${c.total} rules hit` : `✅ <@${uid}> checked in **${c.done.length}/${c.total}**`) +
+      `\n\`${bar(pct)}\` ${pct}% · 🔥 ${S.streak(uid)}-day streak` +
+      (missed.length ? `\nMissed: ${missed.join(", ")}` : ""));
+  await ch.send({ embeds: [e], allowedMentions: { users: [] } });
+}
+
+// ---------- scheduled posts ----------
+export async function postCheckin() {
+  if (S.roundOver()) {
+    const r = S.startNewRound();
+    const ch0 = await channel();
+    ch0?.send(`🏁 **Round ${r.number} starts today.** Streaks reset. Update your rules with \`/rules\` if you want.`);
+  }
+  const ch = await channel();
+  if (!ch) return;
+  const ms = S.members().filter((u) => u.rules.length);
+  const e = new EmbedBuilder()
+    .setColor(FLAME)
+    .setTitle(`🔔 Check-in time · ${dayLine()}`)
+    .setDescription("Hit the button, tap the rules you followed, submit. Everyone sees the results.\nNo rules yet? Use `/rules add`.");
+  await ch.send({
+    content: ms.map((u) => `<@${u.id}>`).join(" ") || null,
+    embeds: [e],
+    components: [row(dashRow("Check in on the site"), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
+  });
+}
+
+export async function postBoard(final = false) {
+  const ch = await channel();
+  if (!ch) return;
+  const t = S.today();
+  const ms = S.members().filter((u) => u.rules.length);
+  const rows = ms
+    .map((u) => ({ u, p: S.pctFor(u.id, t) ?? -1, c: S.getCheckin(u.id, t) }))
+    .sort((a, b) => b.p - a.p || S.streak(b.u.id) - S.streak(a.u.id));
+  const medal = ["🥇", "🥈", "🥉"];
+  const lines = rows.map(({ u, p, c }, i) =>
+    p < 0
+      ? `${medal[i] || `**${i + 1}.**`} <@${u.id}> — 👀 no check-in`
+      : `${medal[i] || `**${i + 1}.**`} <@${u.id}> \`${bar(p)}\` **${c.done.length}/${c.total}** · 🔥${S.streak(u.id)}${p === 100 ? " 💯" : ""}${c.result ? " " + RES[c.result].emoji : ""}`);
+  const e = new EmbedBuilder()
+    .setColor(FLAME)
+    .setTitle(`📊 Daily board · ${dayLine()}`)
+    .setDescription(lines.join("\n") || "Nobody has rules yet. `/rules add` to get on the board.")
+    .setFooter({ text: `${rows.filter((r) => r.p === 100).length} perfect · ${rows.filter((r) => r.p >= 0).length}/${rows.length} checked in` });
+  const ghosts = rows.filter((r) => r.p < 0).map((r) => `<@${r.u.id}>`);
+  await ch.send({
+    content: ghosts.length ? `${ghosts.join(" ")} you haven't checked in yet. Clock's ticking ⏰` : null,
+    embeds: [e],
+    components: [row(new ButtonBuilder().setCustomId("open").setLabel("Check in").setEmoji("✅").setStyle(ButtonStyle.Success), dashRow())],
+  });
+  if (final) {
+    const lb = S.leaderboard();
+    const fe = new EmbedBuilder()
+      .setColor(0xffc93c)
+      .setTitle(`🏆 Round ${S.ensureRound().number} final results`)
+      .setDescription(lb.map((r, i) => `${medal[i] || `**${i + 1}.**`} <@${r.id}> — **${r.avg}%** avg`).join("\n") || "No results.")
+      .setFooter({ text: "New round starts tomorrow. Update your rules with /rules." });
+    await ch.send({ embeds: [fe] });
+  }
+}
+
+let jobs = [];
+export function schedule() {
+  jobs.forEach((j) => j.stop());
+  const { checkinTime, boardTime, tz } = S.data().config;
+  const cronOf = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${m} ${h} * * *`; };
+  jobs = [
+    cron.schedule(cronOf(checkinTime), () => postCheckin().catch(console.error), { timezone: tz }),
+    cron.schedule(cronOf(boardTime), () => postBoard(S.dayNum() === S.ensureRound().length).catch(console.error), { timezone: tz }),
+  ];
+  console.log(`Scheduled check-in ${checkinTime}, board ${boardTime} (${tz})`);
+}
+
+// ---------- slash commands ----------
+const timeOpt = (o, n, d) => o.setName(n).setDescription(d + " (24h, like 15:30)");
+export const commands = [
+  new SlashCommandBuilder().setName("rules").setDescription("Your personal daily rules")
+    .addSubcommand((s) => s.setName("add").setDescription("Add a rule").addStringOption((o) => o.setName("rule").setDescription("Like: Journal every trade").setRequired(true).setMaxLength(70)))
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a rule by number").addIntegerOption((o) => o.setName("number").setDescription("Rule number from /rules list").setRequired(true).setMinValue(1)))
+    .addSubcommand((s) => s.setName("list").setDescription("See your rules"))
+    .addSubcommand((s) => s.setName("clear").setDescription("Delete all your rules")),
+  new SlashCommandBuilder().setName("checkin").setDescription("Check off today's rules"),
+  new SlashCommandBuilder().setName("proof").setDescription("Post a photo to the proof wall")
+    .addAttachmentOption((o) => o.setName("image").setDescription("Trade screenshot, recap, gym pic").setRequired(true))
+    .addStringOption((o) => o.setName("caption").setDescription("Short title, like: NQ long").setMaxLength(60))
+    .addStringOption((o) => o.setName("result").setDescription("Is this a win or a loss? Posts to that channel").addChoices({ name: "🟢 Win", value: "win" }, { name: "🔴 Loss", value: "loss" })),
+  new SlashCommandBuilder().setName("trade").setDescription("Log a win or loss (posts to the wins or losses channel)"),
+  new SlashCommandBuilder().setName("board").setDescription("Post today's board now"),
+  new SlashCommandBuilder().setName("mylink").setDescription("Get your personal dashboard link"),
+  new SlashCommandBuilder().setName("leave").setDescription("Leave the board (your history stays)"),
+  new SlashCommandBuilder().setName("setup").setDescription("Admin: set the channel and times")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName("channel").setDescription("Where the bot posts").addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addChannelOption((o) => o.setName("wins_channel").setDescription("Where wins get posted").addChannelTypes(ChannelType.GuildText))
+    .addChannelOption((o) => o.setName("losses_channel").setDescription("Where losses get posted").addChannelTypes(ChannelType.GuildText))
+    .addStringOption((o) => timeOpt(o, "checkin_time", "Daily check-in ping"))
+    .addStringOption((o) => timeOpt(o, "board_time", "Evening group board")),
+  new SlashCommandBuilder().setName("newround").setDescription("Admin: end this round and start a new one today")
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+].map((c) => c.toJSON());
+
+const okTime = (t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t);
+const ext = (type) => ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[type]);
+
+async function onCommand(i) {
+  const u = who(i);
+  const eph = (content, extra = {}) => i.reply({ content, ephemeral: true, ...extra });
+  switch (i.commandName) {
+    case "rules": {
+      const sub = i.options.getSubcommand();
+      if (sub === "add") {
+        if (u.rules.length >= S.MAX_RULES) return eph(`You're at the max of ${S.MAX_RULES} rules.`);
+        u.rules.push(i.options.getString("rule").trim()); u.joined = true; S.save();
+        return eph(`Added **#${u.rules.length}: ${u.rules.at(-1)}**\n\nYour rules:\n${u.rules.map((r, n) => `${n + 1}. ${r}`).join("\n")}`);
+      }
+      if (sub === "remove") {
+        const n = i.options.getInteger("number");
+        if (n > u.rules.length) return eph(`You only have ${u.rules.length} rules.`);
+        const [gone] = u.rules.splice(n - 1, 1);
+        const c = S.getCheckin(u.id); if (c) S.setCheckin(u.id, c.done.filter((d) => d !== n - 1).map((d) => (d > n - 1 ? d - 1 : d)));
+        S.save();
+        return eph(`Removed **${gone}**.`);
+      }
+      if (sub === "clear") { u.rules = []; S.save(); return eph("All your rules are cleared."); }
+      return eph(u.rules.length ? `**Your rules**\n${u.rules.map((r, n) => `${n + 1}. ${r}`).join("\n")}` : "No rules yet. Add one with `/rules add`.");
+    }
+    case "checkin":
+      if (!u.rules.length) return eph("Add your rules first with `/rules add`.");
+      return i.reply({ ...checklist(u), ephemeral: true });
+    case "proof": {
+      const a = i.options.getAttachment("image");
+      const e = ext(a.contentType?.split(";")[0]);
+      if (!e) return eph("That has to be an image (png, jpg, webp or gif).");
+      if (a.size > 10 * 1024 * 1024) return eph("Keep it under 10 MB.");
+      await i.deferReply();
+      const buf = Buffer.from(await (await fetch(a.url)).arrayBuffer());
+      const file = `${Date.now()}-${u.id}.${e}`;
+      fs.writeFileSync(path.join(S.UPLOADS, file), buf);
+      const cap = i.options.getString("caption") || "";
+      S.addProof(u.id, file, cap); S.feed(u.id, "posted proof 📸"); u.joined = true; S.save();
+      const res = i.options.getString("result");
+      if (res) {
+        const already = S.getCheckin(u.id)?.result === res; // don't double-count a trade they already logged
+        S.setResult(u.id, res, S.getCheckin(u.id)?.pnl, cap || S.getCheckin(u.id)?.note, S.today(), !already);
+        await postResult(u.id, res, { title: cap, pnl: S.getCheckin(u.id)?.pnl, file, buf });
+        const where = S.data().config[RES[res].ch];
+        return i.editReply({ content: `📸 Proof posted${where ? ` in <#${where}>` : ""} as a ${RES[res].emoji} **${RES[res].label}**.` });
+      }
+      const em = new EmbedBuilder().setColor(FLAME).setDescription(`📸 <@${u.id}> posted proof${cap ? `\n> ${cap}` : ""}`).setImage(`attachment://${file}`);
+      return i.editReply({ embeds: [em], files: [new AttachmentBuilder(buf, { name: file })], components: DASH ? [row(dashRow("See the proof wall"))] : [], allowedMentions: { users: [] } });
+    }
+    case "trade":
+      return i.reply({ content: "**Win or loss?**", components: [resultRow()], ephemeral: true });
+    case "board":
+      await postBoard();
+      return eph("Board posted.");
+    case "mylink":
+      if (!DASH) return eph("The dashboard address isn't set yet. Ask the admin to set DASHBOARD_URL.");
+      return eph("Here's your personal link. It logs you in so you can check off rules and post proof from the website. **Don't share it.**", { components: [row(dashRow("Open my dashboard", u.key))] });
+    case "leave":
+      u.joined = false; S.save();
+      return eph("You're off the board. Add a rule with `/rules add` to come back.");
+    case "setup": {
+      const c = S.data().config;
+      const ct = i.options.getString("checkin_time"), bt = i.options.getString("board_time");
+      if ((ct && !okTime(ct)) || (bt && !okTime(bt))) return eph("Times need to look like 15:30 (24-hour).");
+      c.channelId = i.options.getChannel("channel").id;
+      if (ct) c.checkinTime = ct;
+      if (bt) c.boardTime = bt;
+      const wc = i.options.getChannel("wins_channel"), lc = i.options.getChannel("losses_channel");
+      if (wc) c.winsChannelId = wc.id;
+      if (lc) c.lossesChannelId = lc.id;
+      S.save(); schedule();
+      return eph(`Set. Posts go to <#${c.channelId}>. Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).${c.winsChannelId ? ` Wins → <#${c.winsChannelId}>.` : ""}${c.lossesChannelId ? ` Losses → <#${c.lossesChannelId}>.` : ""}`);
+    }
+    case "newround": {
+      const r = S.startNewRound();
+      const ch = await channel();
+      ch?.send(`🏁 **Round ${r.number} starts today.** Streaks reset. Fresh 30 days.`);
+      return eph(`Round ${r.number} started.`);
+    }
+  }
+}
+
+async function onButton(i) {
+  const u = who(i);
+  if (i.customId === "open") {
+    if (!u.rules.length) return i.reply({ content: "You don't have rules yet. Add them with `/rules add`, then hit Check in again.", ephemeral: true });
+    return i.reply({ ...checklist(u), ephemeral: true });
+  }
+  if (i.customId.startsWith("t:")) {
+    const k = Number(i.customId.slice(2));
+    const d = new Set(S.getCheckin(u.id)?.done || []);
+    d.has(k) ? d.delete(k) : d.add(k);
+    S.setCheckin(u.id, [...d]);
+    return i.update(checklist(u));
+  }
+  if (i.customId.startsWith("r:")) {
+    const r = i.customId.slice(2);
+    if (r === "win" || r === "loss") return i.showModal(resultModal(r));
+    S.setResult(u.id, r);
+    S.feed(u.id, r === "be" ? "logged a break-even day ⚪" : "had no trades today 💤");
+    await postResult(u.id, r);
+    return i.update({ content: `Logged: ${RES[r].emoji} ${RES[r].label}.`, components: [] });
+  }
+  if (i.customId === "submit") {
+    if (!S.getCheckin(u.id)) S.setCheckin(u.id, []);
+    await i.update(checklist(u));
+    await announce(u.id);
+    return i.followUp({ content: "Check-in submitted 🔥 **How did trading go today?** Wins go to the wins channel, losses to the losses channel.", components: [resultRow()], ephemeral: true });
+  }
+}
+
+client.on(Events.InteractionCreate, async (i) => {
+  try {
+    if (i.isChatInputCommand()) await onCommand(i);
+    else if (i.isButton()) await onButton(i);
+    else if (i.isModalSubmit() && i.customId.startsWith("m:")) {
+      const u = who(i), r = i.customId.slice(2);
+      const pnl = i.fields.getTextInputValue("pnl").trim(), title = i.fields.getTextInputValue("title").trim();
+      S.setResult(u.id, r, pnl, title);
+      S.feed(u.id, `${r === "win" ? "🟢 WIN" : "🔴 L"} · ${title}${pnl ? " " + pnl : ""}`);
+      await postResult(u.id, r, { title, pnl });
+      const where = S.data().config[RES[r].ch];
+      if (i.isFromMessage()) await i.update({ content: `Logged ${RES[r].emoji} **${RES[r].label}**${where ? ` and posted in <#${where}>` : ""}. Got a screenshot? Use \`/proof result:${r}\`.`, components: [] });
+      else await i.reply({ content: "Logged.", ephemeral: true });
+    }
+  } catch (err) {
+    console.error(err);
+    const msg = { content: "Something went wrong. Try again.", ephemeral: true };
+    if (i.deferred || i.replied) i.followUp(msg).catch(() => {}); else i.reply(msg).catch(() => {});
+  }
+});
+
+client.once(Events.ClientReady, async (c) => {
+  console.log(`Logged in as ${c.user.tag}`);
+  const guild = process.env.GUILD_ID;
+  if (guild) await c.application.commands.set(commands, guild);
+  else await c.application.commands.set(commands);
+  console.log("Slash commands registered");
+  S.ensureRound();
+  schedule();
+});
+
+// Used by the website when someone posts proof there.
+export async function postProofFromWeb(uid, file, caption) {
+  const ch = await channel();
+  if (!ch) return;
+  const em = new EmbedBuilder().setColor(FLAME).setDescription(`📸 <@${uid}> posted proof on the dashboard${caption ? `\n> ${caption}` : ""}`).setImage(`attachment://${file}`);
+  await ch.send({ embeds: [em], files: [new AttachmentBuilder(path.join(S.UPLOADS, file), { name: file })], allowedMentions: { users: [] } });
+}

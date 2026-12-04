@@ -1,0 +1,220 @@
+// The website: serves the dashboard, "Log in with Discord", and the API it saves to.
+// Every change on the site is saved to the server right away (auto-save).
+import express from "express";
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { fileURLToPath } from "url";
+import { createRequire } from "module";
+import * as S from "./store.js";
+import { announce, postProofFromWeb, postResult } from "./bot.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.set("trust proxy", 1);
+app.use(express.json({ limit: "15mb" }));
+
+const DASH = (process.env.DASHBOARD_URL || "").replace(/\/$/, "");
+const CLIENT_ID = process.env.CLIENT_ID;
+const CLIENT_SECRET = process.env.CLIENT_SECRET;
+const GUILD_ID = process.env.GUILD_ID;
+const REDIRECT = `${DASH}/auth/callback`;
+const COOKIE = "gb_session";
+
+// ---------- sessions ----------
+function cookies(req) {
+  return Object.fromEntries((req.headers.cookie || "").split(";").map((c) => c.trim().split("=").map(decodeURIComponent)).filter((p) => p[0]));
+}
+function setSession(res, key) {
+  res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(key)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 180}${DASH.startsWith("https") ? "; Secure" : ""}`);
+}
+const meOf = (req) => S.byKey(req.headers["x-gb-key"] || cookies(req)[COOKIE] || req.body?.key || req.query?.key);
+function auth(req, res) {
+  const u = meOf(req);
+  if (!u) res.status(401).json({ error: "Log in with Discord first." });
+  return u;
+}
+
+// ---------- Log in with Discord ----------
+const states = new Map();
+app.get("/auth/login", (req, res) => {
+  if (!CLIENT_ID || !CLIENT_SECRET || !DASH) return res.status(500).send("Discord login isn't set up yet. Add CLIENT_ID, CLIENT_SECRET and DASHBOARD_URL.");
+  const st = crypto.randomBytes(12).toString("hex");
+  states.set(st, Date.now());
+  const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: "code", scope: "identify guilds.members.read", state: st, prompt: "none" });
+  res.redirect(`https://discord.com/oauth2/authorize?${q}`);
+});
+app.get("/auth/callback", async (req, res) => {
+  try {
+    const { code, state } = req.query;
+    if (!code || !states.has(state)) return res.redirect("/?login=failed");
+    states.delete(state);
+    const tok = await (await fetch("https://discord.com/api/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "authorization_code", code, redirect_uri: REDIRECT }),
+    })).json();
+    if (!tok.access_token) return res.redirect("/?login=failed");
+    const H = { Authorization: `Bearer ${tok.access_token}` };
+    const du = await (await fetch("https://discord.com/api/users/@me", { headers: H })).json();
+    let name = du.global_name || du.username;
+    if (GUILD_ID) {
+      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${GUILD_ID}/member`, { headers: H });
+      if (!mr.ok) return res.redirect("/?login=notmember"); // only people in your server can make a profile
+      const mem = await mr.json();
+      name = mem.nick || name;
+    }
+    const avatar = du.avatar ? `https://cdn.discordapp.com/avatars/${du.id}/${du.avatar}.png?size=256` : null;
+    const u = S.user(du.id, name, avatar);
+    u.joined = true; S.save();
+    setSession(res, u.key);
+    res.redirect("/?welcome=1");
+  } catch (e) {
+    console.error(e);
+    res.redirect("/?login=failed");
+  }
+});
+// ---------- Running inside Discord (Activity) ----------
+app.get("/api/config", (req, res) => res.json({ clientId: CLIENT_ID || null }));
+// The Activity gets a one-time code from Discord; we swap it for a token and a Grind Board session.
+app.post("/api/activity-token", async (req, res) => {
+  try {
+    const tok = await (await fetch("https://discord.com/api/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "authorization_code", code: req.body.code }),
+    })).json();
+    if (!tok.access_token) return res.status(401).json({ error: "Discord login failed." });
+    const H = { Authorization: `Bearer ${tok.access_token}` };
+    const du = await (await fetch("https://discord.com/api/users/@me", { headers: H })).json();
+    let name = du.global_name || du.username;
+    if (GUILD_ID) {
+      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${GUILD_ID}/member`, { headers: H });
+      if (mr.ok) { const mem = await mr.json(); name = mem.nick || name; }
+    }
+    const u = S.user(du.id, name, du.avatar ? `https://cdn.discordapp.com/avatars/${du.id}/${du.avatar}.png?size=256` : null);
+    u.joined = true; S.save();
+    res.json({ access_token: tok.access_token, key: u.key });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Discord login failed." }); }
+});
+// Discord's SDK, served from our own server (Activities can't load scripts from other sites).
+const require = createRequire(import.meta.url);
+let sdkDir = null, sdkEntry = null;
+try {
+  const pj = require.resolve("@discord/embedded-app-sdk/package.json");
+  sdkDir = path.dirname(pj);
+  const meta = JSON.parse(fs.readFileSync(pj, "utf8"));
+  sdkEntry = meta.module || meta.exports?.["."]?.import || meta.main;
+  if (typeof sdkEntry === "object") sdkEntry = sdkEntry.default || Object.values(sdkEntry)[0];
+} catch (e) { console.warn("Discord SDK not installed; the Activity won't load until it is."); }
+if (sdkDir) {
+  app.get("/sdk.mjs", (req, res) => res.redirect(`/sdk/${sdkEntry.replace(/^\.\//, "")}`));
+  app.use("/sdk", express.static(sdkDir, { setHeaders: (r, f) => { if (f.endsWith(".mjs") || f.endsWith(".js")) r.setHeader("Content-Type", "text/javascript"); } }));
+}
+// Profile pictures pass through our server so they show up inside Discord too.
+app.get("/av/:id", async (req, res) => {
+  const u = S.data().users[req.params.id];
+  if (!u?.avatar) return res.status(404).end();
+  try { const r = await fetch(u.avatar); res.setHeader("Content-Type", r.headers.get("content-type") || "image/png"); res.setHeader("Cache-Control", "public, max-age=86400"); res.end(Buffer.from(await r.arrayBuffer())); }
+  catch { res.status(404).end(); }
+});
+
+// The /mylink link from Discord also logs you in.
+app.get("/auth/key", (req, res) => {
+  const u = S.byKey(req.query.k);
+  if (u) setSession(res, u.key);
+  res.redirect("/");
+});
+app.post("/api/logout", (req, res) => {
+  res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+// ---------- data ----------
+function saveImage(dataUrl, prefix) {
+  const m = /^data:image\/(png|jpeg|webp|gif);base64,(.+)$/.exec(dataUrl || "");
+  if (!m) return null;
+  const buf = Buffer.from(m[2], "base64");
+  if (buf.length > 10 * 1024 * 1024) return null;
+  const file = `${Date.now()}-${prefix}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+  fs.writeFileSync(path.join(S.UPLOADS, file), buf);
+  return file;
+}
+
+app.get("/api/state", (req, res) => res.json(S.state(meOf(req)?.key)));
+
+// Check off rules (auto-saved on every tap). Score is rules only: a losing trade doesn't lower it.
+app.post("/api/checkin", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (!Array.isArray(req.body.done)) return res.status(400).json({ error: "Bad request." });
+  const c = S.setCheckin(u.id, req.body.done);
+  res.json({ ok: true, done: c.done });
+  if (c.total && c.done.length === c.total) announce(u.id).catch(console.error);
+});
+
+// Replace your rule list (auto-saved). Today's check-offs follow the rule text, so editing doesn't wipe them.
+app.post("/api/rules", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const list = (Array.isArray(req.body.rules) ? req.body.rules : []).map((r) => String(r).trim().slice(0, 70)).filter(Boolean).slice(0, S.MAX_RULES);
+  const c = S.getCheckin(u.id);
+  const doneText = c ? c.done.map((i) => u.rules[i]) : [];
+  u.rules = list; u.joined = true; S.save();
+  if (c) S.setCheckin(u.id, list.map((r, i) => (doneText.includes(r) ? i : -1)).filter((i) => i >= 0));
+  res.json({ ok: true, rules: u.rules, done: S.getCheckin(u.id)?.done || [] });
+});
+
+// Log a trade: title + win/loss + optional P&L. Posts to #wins or #losses.
+app.post("/api/trade", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const { result, title, pnl } = req.body;
+  if (!["win", "loss", "be"].includes(result)) return res.status(400).json({ error: "Pick Win, Loss or Break-even." });
+  if (!String(title || "").trim()) return res.status(400).json({ error: "Add a short title, like NQ long." });
+  S.setResult(u.id, result, String(pnl || ""), String(title).trim());
+  const t = S.data().trades.at(-1);
+  S.feed(u.id, `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
+  // Optional screenshot: saved to the proof wall and attached to the #wins / #losses post.
+  let proof = null, file = null;
+  if (req.body.image) {
+    file = saveImage(req.body.image, u.id);
+    if (file) proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : ""));
+  }
+  res.json({ ok: true, trade: t, proof: proof ? S.proofOut(proof) : null });
+  postResult(u.id, result, { title: t.title, pnl: t.pnl, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
+});
+app.post("/api/trade/delete", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const d = S.data();
+  const i = (d.trades || []).findIndex((t) => t.id === req.body.id && t.userId === u.id);
+  if (i < 0) return res.status(404).json({ error: "Trade not found." });
+  d.trades.splice(i, 1); S.save();
+  res.json({ ok: true });
+});
+
+app.post("/api/proof", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const file = saveImage(req.body.image, u.id);
+  if (!file) return res.status(400).json({ error: "That image couldn't be saved. Try a smaller png or jpg." });
+  const p = S.addProof(u.id, file, req.body.caption);
+  S.feed(u.id, "posted proof 📸");
+  res.json({ proof: S.proofOut(p) });
+  postProofFromWeb(u.id, file, p.caption).catch(console.error);
+});
+
+app.post("/api/avatar", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  const file = saveImage(req.body.image, "av-" + u.id);
+  if (!file) return res.status(400).json({ error: "That image couldn't be saved." });
+  u.photo = file; S.save();
+  res.json({ url: "uploads/" + file });
+});
+
+// DESIGN picks the live look: noir (black), rings, broadcast or tape. Without it, "/" shows the design picker.
+const DESIGN = (process.env.DESIGN || "").toLowerCase();
+if (["broadcast", "tape", "rings", "noir"].includes(DESIGN)) app.get("/", (req, res) => res.sendFile(path.join(here, "..", "public", DESIGN + ".html")));
+app.use("/uploads", express.static(S.UPLOADS, { maxAge: "7d" }));
+app.use(express.static(path.join(here, "..", "public")));
+
+export function startServer() {
+  const port = Number(process.env.PORT || 3000);
+  app.listen(port, () => console.log(`Dashboard on port ${port}`));
+}

@@ -1,0 +1,215 @@
+// Simple JSON-file database. One file, saved after every change.
+// On Railway, point DATA_DIR at a mounted volume so data survives redeploys.
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+
+const DIR = process.env.DATA_DIR || "./data";
+const FILE = path.join(DIR, "data.json");
+export const UPLOADS = path.join(DIR, "uploads");
+fs.mkdirSync(UPLOADS, { recursive: true });
+
+const PAL = ["#ff5a1f", "#2ee67a", "#4f8cff", "#c55cff", "#ffc93c", "#ff3b8d", "#20d3c2", "#ff8a3d"];
+export const MAX_RULES = 20;
+
+const blank = () => ({
+  config: {
+    channelId: process.env.CHANNEL_ID || null,
+    winsChannelId: process.env.WINS_CHANNEL_ID || null,
+    lossesChannelId: process.env.LOSSES_CHANNEL_ID || null,
+    checkinTime: process.env.CHECKIN_TIME || "15:30",
+    boardTime: process.env.BOARD_TIME || "21:00",
+    tz: process.env.TIMEZONE || "America/Chicago",
+    length: Number(process.env.ROUND_DAYS || 30),
+  },
+  round: null,
+  users: {},
+  checkins: {}, // { "YYYY-MM-DD": { userId: { done:[i], total, at, posted } } }
+  proofs: [],
+  trades: [], // every logged trade: { id, userId, date, result, title, pnl, pnlNum, at }
+  feed: [],
+  history: [],
+});
+
+let db;
+try {
+  db = JSON.parse(fs.readFileSync(FILE, "utf8"));
+} catch {
+  db = blank();
+}
+
+export function save() {
+  const tmp = FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, FILE);
+}
+export const data = () => db;
+
+// ---------- dates (always in the crew's timezone) ----------
+export function today() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: db.config.tz, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+export function addDays(d, n) {
+  const t = new Date(d + "T12:00:00Z");
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+const diff = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5);
+
+export function fmt12(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+// ---------- rounds ----------
+export function ensureRound() {
+  if (!db.round) {
+    db.round = { number: 1, start: today(), length: db.config.length };
+    save();
+  }
+  return db.round;
+}
+export const dayNum = () => diff(ensureRound().start, today()) + 1;
+export const roundOver = () => dayNum() > ensureRound().length;
+export function roundDates() {
+  const r = ensureRound();
+  const n = Math.max(1, Math.min(dayNum(), r.length));
+  return Array.from({ length: n }, (_, i) => addDays(r.start, i));
+}
+export function startNewRound() {
+  const r = ensureRound();
+  db.history.push({ number: r.number, start: r.start, results: leaderboard() });
+  db.round = { number: r.number + 1, start: today(), length: db.config.length };
+  for (const u of Object.values(db.users)) u.since = today();
+  save();
+  return db.round;
+}
+
+// ---------- users ----------
+export function user(id, name, avatar) {
+  let u = db.users[id];
+  if (!u) {
+    u = db.users[id] = {
+      id, name, avatar: avatar || null, photo: null, rules: [],
+      key: crypto.randomBytes(16).toString("hex"),
+      joined: true, since: today(),
+      color: PAL[Object.keys(db.users).length % PAL.length],
+    };
+    save();
+  }
+  if (name && u.name !== name) u.name = name;
+  if (avatar) u.avatar = avatar;
+  return u;
+}
+export const members = () => Object.values(db.users).filter((u) => u.joined);
+export const byKey = (k) => (k ? Object.values(db.users).find((u) => u.key === k) : null);
+
+// ---------- check-ins ----------
+export const getCheckin = (uid, date = today()) => db.checkins[date]?.[uid];
+export function setCheckin(uid, done, date = today()) {
+  const u = db.users[uid];
+  const prev = getCheckin(uid, date);
+  const clean = [...new Set(done.map(Number))].filter((i) => i >= 0 && i < u.rules.length).sort((a, b) => a - b);
+  (db.checkins[date] ||= {})[uid] = { ...prev, done: clean, total: u.rules.length, at: Date.now(), posted: prev?.posted ?? -1 };
+  save();
+  return db.checkins[date][uid];
+}
+// "+$450" -> 450, "-120" -> -120, "1.2k" -> 1200, "+2R" -> null (R isn't dollars)
+export function parsePnl(s, result) {
+  const str = String(s || "").replace(/,/g, "").trim();
+  if (!str || (/\dR\b/i.test(str) && !str.includes("$"))) return null;
+  const m = str.match(/([+-])?\s*\$?\s*(\d+(?:\.\d+)?)\s*(k)?/i);
+  if (!m) return null;
+  let v = parseFloat(m[2]) * (m[3] ? 1000 : 1);
+  if (m[1] === "-" || (result === "loss" && m[1] !== "+")) v = -Math.abs(v);
+  return Math.round(v * 100) / 100;
+}
+export function addTrade(uid, result, title, pnl, date = today()) {
+  db.trades ||= [];
+  const t = { id: crypto.randomBytes(6).toString("hex"), userId: uid, date, result, title: (title || "").slice(0, 60), pnl: (pnl || "").slice(0, 20), pnlNum: parsePnl(pnl, result), at: Date.now() };
+  db.trades.push(t);
+  save();
+  return t;
+}
+// Trading result for the day: "win" | "loss" | "be" | "none". Win/loss/be also logs a trade for the P&L board.
+export function setResult(uid, result, pnl, note, date = today(), log = true) {
+  if (!getCheckin(uid, date)) setCheckin(uid, [], date);
+  Object.assign(db.checkins[date][uid], { result, pnl: (pnl || "").slice(0, 20), note: (note || "").slice(0, 200) });
+  if (log && result !== "none") addTrade(uid, result, note, pnl, date);
+  save();
+  return db.checkins[date][uid];
+}
+const roundTrades = (uid) => { const ds = new Set(roundDates()); return (db.trades || []).filter((t) => t.userId === uid && ds.has(t.date)); };
+export function record(uid) {
+  const r = { w: 0, l: 0, be: 0 };
+  for (const t of roundTrades(uid)) { if (t.result === "win") r.w++; else if (t.result === "loss") r.l++; else if (t.result === "be") r.be++; }
+  return r;
+}
+export const pnlTotal = (uid) => Math.round(roundTrades(uid).reduce((a, t) => a + (t.pnlNum || 0), 0) * 100) / 100;
+
+export function pctFor(uid, date) {
+  const u = db.users[uid];
+  if (u && date < u.since) return null;
+  const c = getCheckin(uid, date);
+  if (!c) return date >= today() ? null : 0; // no check-in on a past day = missed
+  return c.total ? Math.round((c.done.length / c.total) * 100) : 0;
+}
+export function streak(uid) {
+  const ds = roundDates();
+  let i = ds.length - 1;
+  if (pctFor(uid, ds[i]) !== 100) i--; // today isn't over yet
+  let s = 0;
+  for (; i >= 0 && pctFor(uid, ds[i]) === 100; i--) s++;
+  return s;
+}
+export function avg(uid) {
+  const vals = roundDates().map((d) => pctFor(uid, d)).filter((v) => v != null);
+  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+}
+export const leaderboard = () =>
+  members()
+    .map((u) => ({ id: u.id, name: u.name, avg: avg(u.id), streak: streak(u.id) }))
+    .sort((a, b) => b.avg - a.avg || b.streak - a.streak);
+
+// ---------- feed + proof ----------
+export function feed(uid, text) {
+  db.feed.unshift({ userId: uid, text, at: Date.now() });
+  db.feed = db.feed.slice(0, 40);
+  save();
+}
+export function addProof(uid, file, caption) {
+  const p = { id: crypto.randomBytes(6).toString("hex"), userId: uid, file, caption: (caption || "").slice(0, 140), date: today(), at: Date.now() };
+  db.proofs.push(p);
+  save();
+  return p;
+}
+export const proofOut = (p) => ({ id: p.id, userId: p.userId, caption: p.caption, url: "uploads/" + p.file, at: p.at });
+
+// ---------- what the dashboard reads ----------
+export function state(key) {
+  const r = ensureRound();
+  const t = today();
+  const me = byKey(key);
+  return {
+    round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)) },
+    checkinTime: fmt12(db.config.checkinTime) + " CT",
+    members: members().map((u) => ({
+      id: u.id,
+      name: u.name,
+      color: u.color,
+      avatar: u.photo ? "uploads/" + u.photo : u.avatar ? "av/" + u.id : null,
+      rules: u.rules,
+      days: roundDates().map((d) => pctFor(u.id, d)),
+      today: { done: getCheckin(u.id, t)?.done || [], result: getCheckin(u.id, t)?.result || null, pnl: getCheckin(u.id, t)?.pnl || "", title: getCheckin(u.id, t)?.note || "" },
+      results: roundDates().map((d) => getCheckin(u.id, d)?.result || null),
+      record: record(u.id),
+      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at })),
+    })),
+    proofs: db.proofs.slice(-300).map(proofOut),
+    feed: db.feed.slice(0, 20),
+    me: me?.id || null,
+    login: Boolean(process.env.CLIENT_ID && process.env.CLIENT_SECRET),
+  };
+}
