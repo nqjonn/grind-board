@@ -247,7 +247,9 @@
     if (!GB.demo) gone = (await api("trade/delete", { id })).proofs || [];
     else { const tt = me.trades[i]; gone = S.proofs.filter((p) => p.userId === me.id && (tt.img ? p.url === tt.img : Math.abs(p.at - tt.at) < 60000)).map((p) => p.id); }
     S.proofs = S.proofs.filter((p) => !gone.includes(p.id));
-    const [t] = me.trades.splice(i, 1); const r = me.record; if (r) t.result === "win" ? r.w-- : t.result === "loss" ? r.l-- : r.be--;
+    const [t] = me.trades.splice(i, 1);
+    if (t.day === S.round.day) { const left = me.trades.filter((x) => x.day === S.round.day).at(-1); Object.assign(me.today, left ? { result: left.result, title: left.title, pnl: left.pnl } : { result: null, title: "", pnl: "" }); }
+    S.feed = S.feed.filter((f) => !(f.userId === me.id && f.text.includes(" · " + t.title) && Math.abs(f.at - t.at) < 120000)); const r = me.record; if (r) t.result === "win" ? r.w-- : t.result === "loss" ? r.l-- : r.be--;
     render(S);
   };
   GB.postProof = async (img, caption) => {
