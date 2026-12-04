@@ -5,7 +5,7 @@ import cron from "node-cron";
 import {
   Client, GatewayIntentBits, Events, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
   ButtonStyle, SlashCommandBuilder, PermissionFlagsBits, ChannelType, AttachmentBuilder,
-  ModalBuilder, TextInputBuilder, TextInputStyle,
+  ModalBuilder, TextInputBuilder, TextInputStyle, Routes,
 } from "discord.js";
 import * as S from "./store.js";
 
@@ -17,8 +17,10 @@ export const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 // ---------- helpers ----------
 const bar = (p) => "▰".repeat(Math.round(p / 10)) + "▱".repeat(10 - Math.round(p / 10));
 const who = (i) => S.user(i.user.id, i.member?.displayName || i.user.globalName || i.user.username, i.user.displayAvatarURL({ size: 256, extension: "png" }));
-const dashRow = (label = "Open dashboard", key) =>
-  DASH ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(key ? `${DASH}/auth/key?k=${key}` : DASH) : null;
+// Without a personal key the button launches the Activity right inside Discord (already logged in).
+const dashRow = (label = "Open Grind Board", key) =>
+  key ? (DASH ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(`${DASH}/auth/key?k=${key}`) : null)
+    : new ButtonBuilder().setCustomId("launch").setLabel(label).setEmoji("🚀").setStyle(ButtonStyle.Primary);
 const row = (...b) => new ActionRowBuilder().addComponents(b.filter(Boolean));
 async function channel(kind = "channelId") {
   const c = S.data().config;
@@ -129,7 +131,7 @@ export async function postCheckin() {
   await ch.send({
     content: ms.map((u) => `<@${u.id}>`).join(" ") || null,
     embeds: [e],
-    components: [row(dashRow("Check in on the site"), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
+    components: [row(dashRow("Open Grind Board"), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
   });
 }
 
@@ -296,6 +298,11 @@ async function onCommand(i) {
 
 async function onButton(i) {
   const u = who(i);
+  if (i.customId === "launch") {
+    try { await client.rest.post(Routes.interactionCallback(i.id, i.token), { body: { type: 12 } }); }
+    catch (e) { console.error("launch", e.message); await i.reply({ ephemeral: true, content: DASH ? `Open it here (logs you in with Discord): ${DASH}/auth/login` : "Couldn't open Grind Board." }).catch(() => {}); }
+    return;
+  }
   if (i.customId === "open") {
     if (!u.rules.length) return i.reply({ content: "You don't have rules yet. Add them with `/rules add`, then hit Check in again.", ephemeral: true });
     return i.reply({ ...checklist(u), ephemeral: true });
@@ -366,12 +373,9 @@ export async function postWelcome() {
   // Remove the bot's earlier welcome posts so it never doubles up.
   try { const old = await ch.messages.fetch({ limit: 50 }); for (const m of old.values()) if (m.author.id === client.user.id) await m.delete().catch(() => {}); } catch {}
   // One embed per slide shows each image full width (a plain gallery crops them).
-  const embeds = files.map((f) => new EmbedBuilder().setColor(0x16c172).setImage(`attachment://${f.name}`));
-  const first = await ch.send({
-    content: "# 🔥 Welcome to Grind Board\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇",
-    embeds,
-    files,
-  });
+  // One image per message: Discord shows a single image big, but crops galleries and shrinks embeds.
+  const first = await ch.send({ content: "# 🔥 Welcome to Grind Board\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇" });
+  for (const f of files) await ch.send({ files: [f] });
   const lines = [
     "## Quick rules",
     "• Your ring = rules followed. **Losses never hurt it.**",
