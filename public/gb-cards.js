@@ -1,18 +1,25 @@
-// Grind Board P&L card styles: Classic (the green/red tile), your own photo, and animated styles that save as a video.
+// Grind Board P&L card styles:
+//   Classic     – the green/red tile (4:5 post, plus a story version)
+//   Your photo  – "Clean": your photo full screen (9:16), big glowing number, no box covering it
+//   Your video  – same "Clean" layout over your own clip, saves as a 5s MP4
+//   Trade fade  – the classic tile with your trade screenshot faded into it
 (() => {
   const GB = window.GB;
   if (!GB) return;
-  const W = 1080, H = 1350, LOOP = 4; // every animation repeats cleanly every 4 seconds
-  const TAU = Math.PI * 2;
+  const W = 1080, H = 1350, SH = 1920, OFF = (SH - H) / 2, DUR = 5, TAU = Math.PI * 2;
   const esc = GB.esc;
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 
   // ---------- helpers ----------
-  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const rr = (x, a, b, w, h, r) => { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); };
   const ease = (p) => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 4);
+  const F = (w, s) => `${w} ${s}px Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
+  const fontsReady = () => Promise.all(["400 200px Anton", "600 30px Outfit", "700 40px Outfit", "800 40px Outfit"].map((f) => document.fonts.load(f))).catch(() => {});
   const imgCache = {};
   const loadImg = (src) => src ? (imgCache[src] ||= new Promise((res) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; })) : Promise.resolve(null);
+  const coverDraw = (x, el, X, Y, w, h) => { const iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height; if (!iw || !ih) return; const s = Math.max(w / iw, h / ih); x.drawImage(el, X + (w - iw * s) / 2, Y + (h - ih * s) / 2, iw * s, ih * s); };
+  const fitFont = (x, txt, max, size, font) => { let s = size; x.font = font(s); while (x.measureText(txt).width > max && s > 40) { s -= 6; x.font = font(s); } return s; };
+
   // Phones only load a video once it's in the page and told to play, so do both, then wait for the first frame.
   function prepVideo(src) {
     return new Promise((res, rej) => {
@@ -34,76 +41,124 @@
   }
   const vidCache = {};
   const loadVid = (src) => src ? (vidCache[src] ||= prepVideo(src).catch(() => null)) : Promise.resolve(null);
-  const coverDraw = (x, el, w, h) => { const iw = el.videoWidth || el.width || el.displayWidth, ih = el.videoHeight || el.height || el.displayHeight; if (!iw || !ih) return; const sc = Math.max(w / iw, h / ih); x.drawImage(el, (w - iw * sc) / 2, (h - ih * sc) / 2, iw * sc, ih * sc); };
-  // Draw a video, holding its last good frame so loops never flash black.
+  // Hold a video's last good frame so loops never flash black.
   const frameCache = new WeakMap();
   function vidFrame(v) {
+    if (!v) return null;
     let c = frameCache.get(v);
     if (!c) { c = document.createElement("canvas"); frameCache.set(v, c); }
     if (v.readyState >= 2 && !v.seeking && v.videoWidth) { if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; } c.getContext("2d").drawImage(v, 0, 0); }
     return c.width ? c : null;
   }
-  const fontsReady = () => Promise.all(["400 200px Anton", "700 40px Outfit", "800 40px Outfit", "600 30px Outfit"].map((f) => document.fonts.load(f))).catch(() => {});
-  const F = (w, s) => `${w} ${s}px Outfit, Inter, sans-serif`, A = (s) => `400 ${s}px Anton, Impact, sans-serif`;
 
-  // ---------- animated backgrounds (each loops every 4s) ----------
-  // C = { col, rgb, up } ; t = seconds
-  const mk = (n, seed, f) => { const r = seeded(seed); return Array.from({ length: n }, () => f(r)); };
-  const FX = {}; // built-in animated styles were removed; people use their own photo or video instead
-  const ORDER = ["classic", "photo", "video"];
-
-  // ---------- the card on top of a style ----------
-  async function setup(m, t) {
+  // ---------- data for one card ----------
+  async function setup(m, tr) {
     await fontsReady();
-    const v = t ? t.pnlNum || 0 : GB.pnl(m);
-    const res = t ? t.result : v > 0 ? "win" : v < 0 ? "loss" : "be";
-    const C = { up: res !== "loss", res, v, col: res === "win" ? "#2ee88a" : res === "loss" ? "#ff4d5e" : "#c9c9cf", rgb: res === "win" ? "46,232,138" : res === "loss" ? "255,77,94" : "201,201,207", tile: res === "win" ? "#16c172" : res === "loss" ? "#f0414d" : "#3a3a40" };
-    C.avatar = await loadImg(m.avatar);
-    C.photo = await loadImg(m.cardBg || null);
-    C.vid = await loadVid(m.cardVid || null);
-    C.state = {};
+    const v = tr ? tr.pnlNum || 0 : GB.pnl(m);
+    const res = tr ? tr.result : v > 0 ? "win" : v < 0 ? "loss" : "be";
+    const C = {
+      res, v,
+      col: res === "win" ? "#2ee88a" : res === "loss" ? "#ff4d5e" : "#e4e4e7",
+      rgb: res === "win" ? "46,232,138" : res === "loss" ? "255,77,94" : "228,228,231",
+      tile: res === "win" ? "#16c172" : res === "loss" ? "#f0414d" : "#3a3a40",
+    };
+    // the trade's screenshot (trade card), or your most recent trade screenshot (round card)
+    const shot = tr ? tr.img : [...(m.trades || [])].reverse().find((t) => t.img)?.img;
+    [C.avatar, C.photo, C.vid, C.shot] = await Promise.all([loadImg(m.avatar), loadImg(m.cardBg || null), loadVid(m.cardVid || null), loadImg(shot || null)]);
+    C.ghost = C.shot ? makeGhost(C.shot) : null;
     return C;
   }
-  function drawCard(x, style, t, m, tr, C, noBg) {
+  const label = (tr, C) => tr ? (tr.title || (C.res === "win" ? "Win" : "Loss")) : "P&L this round";
+  const bigText = (tr, C, cnt = 1) => tr && !tr.pnlNum ? (C.res === "win" ? "WIN" : C.res === "loss" ? "LOSS" : "BREAKEVEN") : GB.money(Math.round(C.v * cnt));
+  const fullText = (tr, C) => bigText(tr, C, 1);
+  const statLine = (m) => { const rc = GB.rec(m); return `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`; };
+  function avatar(x, m, C, cx, cy, r) {
+    x.save(); x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = "#1f1f23"; x.fill(); x.clip();
+    if (C.avatar) x.drawImage(C.avatar, cx - r, cy - r, r * 2, r * 2); else { x.fillStyle = "#fff"; x.font = F(800, r); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), cx, cy + 3); }
+    x.restore(); x.strokeStyle = "#fff"; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.stroke(); x.textAlign = "left"; x.textBaseline = "alphabetic";
+  }
+  function pill(x, txt, X, Y, bg, fg) { x.font = F(800, 34); const w = Math.max(96, x.measureText(txt).width + 50); x.fillStyle = bg; rr(x, X, Y, w, 62, 31); x.fill(); x.fillStyle = fg; x.textAlign = "center"; x.fillText(txt, X + w / 2, Y + 44); x.textAlign = "left"; return w; }
+
+  // ---------- CLEAN (your photo / your video): 1080x1920 ----------
+  function drawClean(x, style, t, m, tr, C) {
     const R = GB.state().round;
-    // background
-    if (noBg) {}
-    else if (style === "video") { const f = C.vid && vidFrame(C.vid); if (f) coverDraw(x, f, W, H); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); } }
-    else if (style === "photo" && C.photo) { const im = C.photo, sc = Math.max(W / im.width, H / im.height); x.drawImage(im, (W - im.width * sc) / 2, (H - im.height * sc) / 2, im.width * sc, im.height * sc); }
-    else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, H); }
-    // readability: dark at the top and behind the panel
-    if (!noBg) {
-      let g = x.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, "rgba(0,0,0,.7)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, 380);
-      g = x.createLinearGradient(0, 640, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.85)"); x.fillStyle = g; x.fillRect(0, 640, W, H - 640);
-    }
-    // top row
-    x.textAlign = "left"; x.fillStyle = "#fff"; x.font = F(800, 38); x.fillText("🔥 Grind Board", 70, 112);
-    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
-    // person
-    const ax = 130, ay = 230, ar = 56;
-    x.save(); x.beginPath(); x.arc(ax, ay, ar, 0, TAU); x.fillStyle = "#1f1f23"; x.fill(); x.clip();
-    if (C.avatar) x.drawImage(C.avatar, ax - ar, ay - ar, ar * 2, ar * 2); else { x.fillStyle = "#fff"; x.font = F(800, 56); x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(m.name[0].toUpperCase(), ax, ay + 3); x.textAlign = "left"; x.textBaseline = "alphabetic"; }
-    x.restore(); x.strokeStyle = "#fff"; x.lineWidth = 5; x.beginPath(); x.arc(ax, ay, ar, 0, TAU); x.stroke();
-    x.fillStyle = "#fff"; let s = 58; x.font = F(800, s); while (x.measureText(m.name).width > 700 && s > 30) { s -= 4; x.font = F(800, s); } x.fillText(m.name, ax + 84, ay - 4);
-    x.fillStyle = "rgba(255,255,255,.85)"; x.font = F(700, 30); x.fillText(`🔥 ${GB.streak(m)}-day streak`, ax + 84, ay + 40);
-    // the coloured panel slides up, then the number counts up
-    const intro = ease(t / 0.8), py = 760 + (1 - intro) * 120, ph = 470, px = 60, pw = W - 120;
-    x.save(); x.globalAlpha = intro; x.shadowColor = `rgba(${C.rgb},.6)`; x.shadowBlur = 80; x.shadowOffsetY = 20; x.fillStyle = C.tile; rr(x, px, py, pw, ph, 56); x.fill(); x.restore();
-    x.save(); x.globalAlpha = intro; rr(x, px, py, pw, ph, 56); x.clip(); const sh = x.createLinearGradient(0, py, 0, py + 160); sh.addColorStop(0, "rgba(255,255,255,.16)"); sh.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sh; x.fillRect(px, py, pw, 160);
-    // a shine sweeps across the panel once per loop
-    const sw = ((t % LOOP) / LOOP) * (pw + 600) - 300; const sg = x.createLinearGradient(px + sw - 150, 0, px + sw + 150, 0); sg.addColorStop(0, "rgba(255,255,255,0)"); sg.addColorStop(0.5, "rgba(255,255,255,.13)"); sg.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sg; x.fillRect(px, py, pw, ph);
-    const label = tr ? (tr.title || (C.res === "win" ? "Win" : "Loss")) : "P&L this round";
-    x.fillStyle = "#fff"; let ls = 44; x.font = F(700, ls); while (x.measureText(label).width > pw - 120 && ls > 24) { ls -= 2; x.font = F(700, ls); } x.fillText(label, px + 56, py + 86);
-    const cnt = ease((t - 0.25) / 1.0), shown = tr && !tr.pnlNum ? (C.res === "win" ? "WIN" : C.res === "loss" ? "LOSS" : "BREAKEVEN") : GB.money(Math.round(C.v * cnt));
-    const full = tr && !tr.pnlNum ? shown : GB.money(C.v);
-    let bs = 250; x.font = A(bs); while (x.measureText(full).width > pw - 110 && bs > 80) { bs -= 8; x.font = A(bs); }
-    x.fillText(shown, px + 50, py + 100 + bs * 0.98);
-    if (tr) { const pt = C.res === "win" ? "W" : C.res === "loss" ? "L" : "BE", pw2 = 110, yy = py + ph - 150; x.fillStyle = "#fff"; rr(x, px + 56, yy, pw2, 64, 32); x.fill(); x.fillStyle = C.tile; x.font = F(800, 36); x.textAlign = "center"; x.fillText(pt, px + 56 + pw2 / 2, yy + 45); x.textAlign = "left"; }
-    const rc = GB.rec(m), wl = `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`;
-    x.fillStyle = "#fff"; x.font = F(700, 34); x.textAlign = tr ? "right" : "left"; x.fillText(tr ? `Round ${GB.money(GB.pnl(m))}` : wl, tr ? px + pw - 56 : px + 56, py + ph - 56); x.textAlign = "left";
+    const src = style === "video" ? vidFrame(C.vid) : C.photo;
+    x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, SH);
+    if (src) coverDraw(x, src, 0, 0, W, SH);
+    // light shading only where the text sits, so your clip stays visible
+    let g = x.createLinearGradient(0, 0, 0, 520); g.addColorStop(0, "rgba(0,0,0,.55)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, 520);
+    g = x.createLinearGradient(0, 1080, 0, SH); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.45, "rgba(0,0,0,.45)"); g.addColorStop(1, "rgba(0,0,0,.82)"); x.fillStyle = g; x.fillRect(0, 1080, W, SH - 1080);
+    // header (kept below Instagram's top bar)
+    x.save(); x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 16;
+    avatar(x, m, C, 128, 300, 48);
+    x.fillStyle = "#fff"; let s = fitFont(x, m.name, 520, 50, (n) => F(800, n)); x.fillText(m.name, 196, 296);
+    x.fillStyle = "rgba(255,255,255,.88)"; x.font = F(700, 27); x.fillText(`🔥 ${GB.streak(m)}-day streak`, 196, 336);
+    x.textAlign = "right"; x.fillStyle = "#fff"; x.font = F(800, 29); x.fillText("🔥 Grind Board", W - 72, 292);
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 23); x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 72, 330); x.textAlign = "left"; x.restore();
+    // the bottom block slides up, the number counts up
+    const k = ease(t / 0.7), dy = (1 - k) * 60, X = 80;
+    x.save(); x.globalAlpha = k; x.translate(0, dy);
+    x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 14;
+    x.fillStyle = "#fff"; x.font = F(700, 36); x.fillText(label(tr, C), X, 1392);
+    if (tr) { x.font = F(700, 36); const lw = x.measureText(label(tr, C)).width; x.shadowBlur = 0; pill(x, C.res === "win" ? "W" : C.res === "loss" ? "L" : "BE", X + lw + 20, 1350, C.tile, "#fff"); x.shadowBlur = 14; }
+    const size = fitFont(x, fullText(tr, C), W - 160, 290, A);
+    x.font = A(size); x.shadowColor = `rgba(${C.rgb},.55)`; x.shadowBlur = 36; x.fillStyle = C.col;
+    x.fillText(bigText(tr, C, ease((t - 0.2) / 1.0)), X - 6, 1400 + size * 0.95);
+    x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 12; x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(700, 32);
+    x.fillText(tr ? `${statLine(m)}  ·  Round ${GB.money(GB.pnl(m))}` : statLine(m), X, 1400 + size * 0.95 + 70);
     x.restore();
-    // footer
-    x.fillStyle = "rgba(255,255,255,.6)"; x.font = F(600, 28); x.textAlign = "center"; x.fillText(tr ? `${wl}  ·  NqJonn's Community` : "NqJonn's Community", W / 2, H - 40); x.textAlign = "left";
+    x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.55)"; x.font = F(600, 25); x.fillText("NqJonn's Community", W / 2, 1830); x.textAlign = "left";
+  }
+
+  // ---------- TRADE FADE: classic tile with your chart faded in, 1080x1350 ----------
+  // Turn the screenshot into soft white lines (dark charts and light charts both work), fading out at the edges.
+  function makeGhost(img) {
+    const gw = 1000, gh = Math.round(gw * img.height / img.width), c = document.createElement("canvas"); c.width = gw; c.height = gh; const x = c.getContext("2d");
+    x.drawImage(img, 0, 0, gw, gh);
+    const d = x.getImageData(0, 0, gw, gh), p = d.data; let sum = 0;
+    for (let i = 0; i < p.length; i += 4) sum += p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11;
+    const light = sum / (p.length / 4) > 128; // light theme: candles are the dark pixels
+    for (let i = 0; i < p.length; i += 4) { const l = p[i] * 0.3 + p[i + 1] * 0.59 + p[i + 2] * 0.11, a = Math.max(0, Math.min(255, ((light ? 255 - l : l) - 40) * 1.8)); p[i] = p[i + 1] = p[i + 2] = 255; p[i + 3] = a; }
+    x.putImageData(d, 0, 0);
+    x.globalCompositeOperation = "destination-in";
+    let g = x.createLinearGradient(0, 0, gw, 0); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.18, "#000"); g.addColorStop(0.82, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, gw, gh);
+    g = x.createLinearGradient(0, 0, 0, gh); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.2, "#000"); g.addColorStop(0.8, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, gw, gh);
+    return c;
+  }
+  function drawTradeFade(x, t, m, tr, C) {
+    const R = GB.state().round, cx = 60, cy = 160, cw = W - 120, ch = 1020;
+    x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#f4f4f5"; x.font = F(800, 38); x.fillText("🔥 Grind Board", 70, 112);
+    x.fillStyle = "#8b8b92"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 70, 112); x.textAlign = "left";
+    x.save(); x.shadowColor = `rgba(${C.rgb},.5)`; x.shadowBlur = 90; x.shadowOffsetY = 30; x.fillStyle = C.tile; rr(x, cx, cy, cw, ch, 60); x.fill(); x.restore();
+    x.save(); rr(x, cx, cy, cw, ch, 60); x.clip();
+    const sh = x.createLinearGradient(0, cy, 0, cy + 220); sh.addColorStop(0, "rgba(255,255,255,.14)"); sh.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = sh; x.fillRect(cx, cy, cw, 220);
+    if (C.ghost) { const gw = cw + 80, gh = gw * C.ghost.height / C.ghost.width; x.globalAlpha = 0.3; x.drawImage(C.ghost, cx - 40, cy + 190 + Math.max(0, (640 - gh) / 2), gw, Math.min(gh, 760)); x.globalAlpha = 1; }
+    x.restore();
+    avatar(x, m, C, cx + 110, cy + 120, 56);
+    x.fillStyle = "#fff"; fitFont(x, m.name, 640, 58, (n) => F(800, n)); x.fillText(m.name, cx + 194, cy + 116);
+    x.fillStyle = "rgba(255,255,255,.88)"; x.font = F(700, 30); x.fillText(`🔥 ${GB.streak(m)}-day streak`, cx + 194, cy + 160);
+    const k = ease(t / 0.7);
+    x.save(); x.globalAlpha = Math.max(k, 0.001);
+    x.fillStyle = "#fff"; fitFont(x, label(tr, C), cw - 260, 48, (n) => F(700, n)); x.fillText(label(tr, C), cx + 56, cy + 520);
+    if (tr) { const lw = x.measureText(label(tr, C)).width; pill(x, C.res === "win" ? "W" : C.res === "loss" ? "L" : "BE", cx + 56 + lw + 22, cy + 474, "#fff", C.tile); x.fillStyle = "#fff"; }
+    const size = fitFont(x, fullText(tr, C), cw - 110, 290, A); x.fillText(bigText(tr, C, ease((t - 0.2) / 1.0)), cx + 50, cy + 540 + size * 0.95);
+    x.fillStyle = "#fff"; x.font = F(700, 36); x.fillText(tr ? `Round ${GB.money(GB.pnl(m))}` : statLine(m), cx + 56, cy + ch - 70);
+    x.restore();
+    x.fillStyle = "#6b6b72"; x.font = F(600, 28); x.textAlign = tr ? "right" : "center"; x.fillText("NqJonn's Community", tr ? W - 70 : W / 2, 1262);
+    if (tr) { x.textAlign = "left"; x.fillText(statLine(m), 70, 1262); } x.textAlign = "left";
+  }
+
+  // ---------- one place that decides size + drawing ----------
+  const isTall = (s) => s === "photo" || s === "video";       // photo/video cards are always story size
+  const sizeOf = (s, story) => [W, isTall(s) || story ? SH : H];
+  function render(x, s, t, m, tr, C, story) {
+    if (isTall(s)) return drawClean(x, s, t, m, tr, C);
+    const card = (xx) => (s === "trade" ? drawTradeFade(xx, t, m, tr, C) : C.classicImg && xx.drawImage(C.classicImg, 0, 0, W, H));
+    if (!story) return card(x);
+    x.fillStyle = "#000"; x.fillRect(0, 0, W, SH);
+    const g = x.createRadialGradient(W / 2, SH / 2, 0, W / 2, SH / 2, 900); g.addColorStop(0, `rgba(${C.rgb},.2)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, SH);
+    x.save(); x.translate(0, OFF); card(x); x.restore();
   }
 
   // ---------- saving ----------
@@ -122,193 +177,152 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   }
   const pickMime = () => window.MediaRecorder ? ["video/mp4;codecs=avc1.42E01E", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) : null;
-  // Instagram story size: 1080x1920. Your photo/video fills the whole screen; the card sits in the safe middle.
-  const SH = 1920, OFF = (SH - H) / 2;
-  function drawStory(x, style, t, m, tr, C) {
-    if (style === "classic") {
-      x.fillStyle = "#000"; x.fillRect(0, 0, W, SH);
-      const g = x.createRadialGradient(W / 2, SH / 2, 0, W / 2, SH / 2, 900); g.addColorStop(0, `rgba(${C.rgb},.22)`); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, SH);
-      if (C.classicImg) x.drawImage(C.classicImg, 0, OFF, W, H);
-      return;
-    }
-    const src = style === "video" ? (C.vid && vidFrame(C.vid)) : C.photo;
-    if (src) coverDraw(x, src, W, SH); else { x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, W, SH); }
-    x.fillStyle = "rgba(0,0,0,.15)"; x.fillRect(0, 0, W, SH);
-    // one smooth shade top to bottom: dark behind the name, clear in the middle, dark behind the panel
-    const g = x.createLinearGradient(0, 0, 0, SH);
-    g.addColorStop(0, "rgba(0,0,0,.55)"); g.addColorStop((OFF + 330) / SH, "rgba(0,0,0,.35)"); g.addColorStop((OFF + 560) / SH, "rgba(0,0,0,0)");
-    g.addColorStop((OFF + 700) / SH, "rgba(0,0,0,.25)"); g.addColorStop(1, "rgba(0,0,0,.75)");
-    x.fillStyle = g; x.fillRect(0, 0, W, SH);
-    x.save(); x.translate(0, OFF); drawCard(x, style, t, m, tr, C, true); x.restore();
-  }
-  async function recordVideo(style, m, tr, C, onProgress, story) {
+  async function record(drawAt, w, h, onProgress, bitrate = 7e6) {
     const mime = pickMime(); if (!mime) return null;
-    const cv = document.createElement("canvas"); cv.width = 720; cv.height = story ? 1280 : 900; const x = cv.getContext("2d"); const k = 720 / W;
-    const draw = (tt) => story ? drawStory(x, style, tt, m, tr, C) : drawCard(x, style, tt, m, tr, C);
-    const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 7e6 }), chunks = [];
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const x = cv.getContext("2d");
+    const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate }), chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise((res) => (rec.onstop = res));
-    const DUR = 5;
-    x.setTransform(k, 0, 0, k, 0, 0); draw(0);
-    rec.start(200);
+    drawAt(x, 0); rec.start(200);
     const t0 = performance.now();
-    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; x.setTransform(k, 0, 0, k, 0, 0); draw(Math.min(t, DUR)); onProgress && onProgress(Math.min(1, t / DUR)); if (t < DUR) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; drawAt(x, Math.min(t, DUR)); onProgress && onProgress(Math.min(1, t / DUR)); if (t < DUR) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
     rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop());
     return new Blob(chunks, { type: mime.split(";")[0] });
   }
-
-  // Turn any video/GIF into a 5-second 720x900 clip (small, plays everywhere).
+  // Your clip becomes a 5-second 720x900 file on the phone (small, plays everywhere). Short clips loop.
   async function shrinkClip(file, onProgress) {
-    const mime = pickMime(); const DUR = 5;
-    const cv = document.createElement("canvas"); cv.width = 720; cv.height = 900; const x = cv.getContext("2d");
-    let drawFrame, cleanup = () => {}, len = DUR;
+    let drawFrame, cleanup = () => {};
     if (file.type === "image/gif") {
       if (!("ImageDecoder" in window)) throw new Error("GIFs aren't supported on this device. Try a video instead.");
       const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: "image/gif" }); await dec.tracks.ready;
       const n = dec.tracks.selectedTrack.frameCount, frames = [];
       for (let i = 0; i < n && i < 300; i++) { const { image } = await dec.decode({ frameIndex: i }); frames.push({ img: image, d: (image.duration || 100000) / 1e6 }); }
       const total = frames.reduce((a, f) => a + f.d, 0) || 1;
-      drawFrame = (t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 720, 900); };
+      drawFrame = (x, t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 0, 0, 720, 900); };
       cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
     } else {
-      const url = URL.createObjectURL(file);
-      const v = await prepVideo(url);
+      const url = URL.createObjectURL(file), v = await prepVideo(url);
       v.currentTime = 0; await v.play().catch(() => {});
-      len = DUR; // short clips loop to fill 5 seconds
-      drawFrame = () => { const f = vidFrame(v); if (f) coverDraw(x, f, 720, 900); };
+      drawFrame = (x) => { const f = vidFrame(v); if (f) coverDraw(x, f, 0, 0, 720, 900); };
       cleanup = () => { v.pause(); v.remove(); URL.revokeObjectURL(url); };
     }
-    if (!mime) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
-    x.fillStyle = "#000"; x.fillRect(0, 0, 720, 900); drawFrame(0);
-    const stream = cv.captureStream(30), rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4e6 }), chunks = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const done = new Promise((res) => (rec.onstop = res));
-    rec.start(200);
-    const t0 = performance.now();
-    await new Promise((res) => { const step = () => { const t = (performance.now() - t0) / 1000; drawFrame(t); onProgress && onProgress(Math.min(1, t / len)); if (t < len) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
-    rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop()); cleanup();
-    return new Blob(chunks, { type: mime.split(";")[0] });
+    if (!pickMime()) { cleanup(); return file.size < 11e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
+    const blob = await record((x, t) => { x.fillStyle = "#000"; x.fillRect(0, 0, 720, 900); drawFrame(x, t); }, 720, 900, onProgress, 4e6);
+    cleanup(); return blob;
   }
 
   // ---------- the picker ----------
   GB.showPnlCard = async (m, tr) => {
-    const me = GB.me(), mine = me && me.id === m.id;
-    let style = store.get("gb_card_style") || "classic";
-    if (!ORDER.includes(style)) style = "classic";
-    if (style === "photo" && !m.cardBg) style = "classic";
-    if (style === "video" && !m.cardVid) style = "classic";
-    GB.modal(`<h3 class="gb-h">${tr ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Use the classic card, or put your own photo or video behind it.</p>
+    const me = GB.me(), mine = !!(me && me.id === m.id);
+    GB.modal(`<h3 class="gb-h">${tr ? "Trade card" : esc(m.name) + "'s P&L card"}</h3><p class="gb-mut">Classic, your own photo or video, or your trade faded into the card.</p>
       <div class="gbc-prev" id="gbcPrev"><span class="gb-mut">Making your card…</span></div>
       <div class="gbc-edit" id="gbcEdit" hidden><button class="gb-btn gb-ghost" id="gbcChange"></button><button class="gb-btn gb-ghost" id="gbcRemove">🗑 Remove</button></div>
       <div class="gbc-styles" id="gbcStyles"></div>
-      <input type="file" accept="image/*" id="gbcFile" hidden>
-      <input type="file" accept="video/*,image/gif" id="gbcVid" hidden>
+      <input type="file" accept="image/*" id="gbcFile" hidden><input type="file" accept="video/*,image/gif" id="gbcVid" hidden>
       <div class="gbc-actions"><button class="gb-btn" id="gbcSave">Save image</button><button class="gb-btn gbc-story" id="gbcStory">📲 Story</button></div>
       <p class="gb-mut gb-sm" id="gbcHint"></p>`);
     const C = await setup(m, tr);
-    const prev = document.getElementById("gbcPrev"), list = document.getElementById("gbcStyles"), saveB = document.getElementById("gbcSave"), hint = document.getElementById("gbcHint");
-    const classicURL = await GB.pnlCard(m, tr); // the original green/red tile card
-    const isAnim = (s) => !!FX[s] || (s === "video" && !!C.vid);
-    // style chips with little previews
-    list.innerHTML = ORDER.filter((s) => (s !== "photo" || mine || m.cardBg) && (s !== "video" || mine || m.cardVid)).map((s) => `<button class="gbc-chip" data-s="${s}" aria-label="${s === "classic" ? "Classic" : s === "photo" ? "Your photo" : s === "video" ? "Your video" : s}"><canvas width="135" height="169"></canvas><span>${s === "classic" ? "Classic" : s === "photo" ? (m.cardBg ? "Your photo" : "＋ Photo") : s === "video" ? (m.cardVid ? "Your video" : "＋ Video") : s}</span>${isAnim(s) ? '<i>▶</i>' : ""}</button>`).join("");
-    const classicImg = await loadImg(classicURL); C.classicImg = classicImg;
-    list.querySelectorAll(".gbc-chip").forEach((b) => {
-      const s = b.dataset.s, cx = b.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0);
-      if (s === "classic") cx.drawImage(classicImg, 0, 0, W, H);
-      else if ((s === "photo" && !C.photo) || (s === "video" && !C.vid)) { cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); }
-      else drawCard(cx, s, 2.2, m, tr, C);
-      b.onclick = () => {
-        if (s === "photo" && mine && !C.photo) return document.getElementById("gbcFile").click();
-        if (s === "video" && mine && !C.vid) return document.getElementById("gbcVid").click();
-        pick(s);
-      };
-    });
+    const classicURL = await GB.pnlCard(m, tr);
+    C.classicImg = await loadImg(classicURL);
+    const prev = document.getElementById("gbcPrev"), list = document.getElementById("gbcStyles"), saveB = document.getElementById("gbcSave"), storyB = document.getElementById("gbcStory"), hint = document.getElementById("gbcHint");
+    const has = { photo: () => !!C.photo, video: () => !!C.vid, trade: () => !!C.ghost };
+    const NAMES = { classic: "Classic", photo: "Your photo", video: "Your video", trade: "Trade fade" };
+    const EMPTY = { photo: "＋ Photo", video: "＋ Video" };
+    const styles = ["classic", "photo", "video", "trade"].filter((s) => s === "classic" || (s === "trade" ? has.trade() : mine || has[s]()));
+    const moving = (s) => s === "video" && has.video();
+    let style = store.get("gb_card_style") || "classic";
+    if (!styles.includes(style) || (style !== "classic" && !has[style]())) style = "classic";
+
+    list.innerHTML = styles.map((s) => `<button class="gbc-chip" data-s="${s}" aria-label="${NAMES[s]}"><canvas width="135" height="169"></canvas><span></span></button>`).join("");
+    const thumb = (s) => {
+      const b = list.querySelector(`[data-s="${s}"]`); if (!b) return;
+      b.querySelector("span").textContent = EMPTY[s] && !has[s]() ? EMPTY[s] : NAMES[s];
+      b.querySelector("i")?.remove(); if (moving(s)) b.insertAdjacentHTML("beforeend", "<i>▶</i>");
+      const cx = b.querySelector("canvas").getContext("2d"); cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, 135, 169);
+      if (EMPTY[s] && !has[s]()) { cx.fillStyle = "#141416"; cx.fillRect(0, 0, 135, 169); cx.fillStyle = "#8b8b92"; cx.font = A(54); cx.textAlign = "center"; cx.fillText("+", 67, 104); return; }
+      const k = 135 / W, [, h] = sizeOf(s); cx.setTransform(k, 0, 0, k, 0, (169 - h * k) / 2); render(cx, s, 9, m, tr, C);
+    };
+    styles.forEach(thumb);
+    list.querySelectorAll(".gbc-chip").forEach((b) => (b.onclick = () => {
+      const s = b.dataset.s;
+      if (s === "photo" && !has.photo()) return mine && document.getElementById("gbcFile").click();
+      if (s === "video" && !has.video()) return mine && document.getElementById("gbcVid").click();
+      pick(s);
+    }));
+
+    let raf = 0;
+    function pick(s) {
+      style = s; store.set("gb_card_style", s);
+      list.querySelectorAll(".gbc-chip").forEach((b) => b.classList.toggle("on", b.dataset.s === s));
+      cancelAnimationFrame(raf);
+      if (s === "video" && C.vid) C.vid.play().catch(() => {});
+      const [w, h] = sizeOf(s);
+      prev.innerHTML = `<canvas width="${w}" height="${h}" class="${h === SH ? "tall" : ""}"></canvas>`;
+      const cv = prev.querySelector("canvas"), x = cv.getContext("2d"), t0 = performance.now();
+      const loop = () => { if (!cv.isConnected) return; render(x, s, moving(s) ? (performance.now() - t0) / 1000 : 9, m, tr, C); if (moving(s)) raf = requestAnimationFrame(loop); };
+      loop();
+      const edit = document.getElementById("gbcEdit"), own = mine && (s === "photo" || s === "video") && has[s]();
+      edit.hidden = !own;
+      if (own) document.getElementById("gbcChange").textContent = s === "photo" ? "🔁 Change photo" : "🔁 Change video";
+      const vid = moving(s) && pickMime();
+      saveB.textContent = vid ? "Save video" : "Save image";
+      hint.textContent = s === "video" ? "Saves a 5-second video, story size." : s === "photo" ? "Story size, ready for Instagram." : s === "trade" ? (tr ? "Uses the screenshot from this trade." : "Uses your latest trade screenshot.") : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : "";
+    }
+
+    // uploads
     document.getElementById("gbcFile").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       const im = await loadImg(URL.createObjectURL(f)); if (!im) return GB.toast("Couldn't read that image.", true);
-      const sc = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
-      const data = cv.toDataURL("image/jpeg", 0.88);
+      const sc = Math.min(1, 1920 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      const data = cv.toDataURL("image/jpeg", 0.9);
       try { const r = await GB.api("card-bg", { image: data }); m.cardBg = r.url || data; } catch (err) { return GB.toast(err.message, true); }
-      C.photo = await loadImg(data);
-      const chip = list.querySelector('[data-s="photo"]'); chip.querySelector("span").textContent = "Your photo"; const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "photo", 2.2, m, tr, C);
-      pick("photo"); GB.toast("Photo saved. It's your card background now."); e.target.value = "";
+      C.photo = await loadImg(data); thumb("photo"); pick("photo"); GB.toast("Photo saved. It's your card background now."); e.target.value = "";
     };
-    // your own video or GIF: trim to 5s and shrink on the phone, then upload a small MP4
     document.getElementById("gbcVid").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      const chip = list.querySelector('[data-s="video"]'), lab = chip.querySelector("span");
-      lab.textContent = "Loading…";
+      const lab = list.querySelector('[data-s="video"] span'); lab.textContent = "Loading…";
       try {
         const blob = await shrinkClip(f, (p) => (lab.textContent = `Prepping ${Math.round(p * 100)}%`));
         if (!blob) throw new Error("This phone can't process that clip. Try a different video.");
         lab.textContent = "Uploading…";
         const r = await GB.api("card-vid", { data: await blobToData(blob) });
         const src = r.url || URL.createObjectURL(blob);
-        m.cardVid = src; delete vidCache[src];
-        C.vid = await loadVid(src);
-        lab.textContent = "Your video";
-        const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "video", 2.2, m, tr, C);
-        pick("video"); GB.toast("Video saved. It's your card background now.");
-      } catch (err) { lab.textContent = m.cardVid ? "Your video" : "＋ Video"; GB.toast(err.message || "Couldn't use that video.", true); }
+        if (C.vid) { C.vid.pause(); C.vid.remove(); }
+        m.cardVid = src; delete vidCache[src]; C.vid = await loadVid(src);
+        thumb("video"); pick("video"); GB.toast("Video saved. It's your card background now.");
+      } catch (err) { thumb("video"); GB.toast(err.message || "Couldn't use that video.", true); }
       e.target.value = "";
     };
-    // live preview
-    let raf = 0;
-    function pick(s) {
-      style = s; store.set("gb_card_style", s);
-      list.querySelectorAll(".gbc-chip").forEach((b) => b.classList.toggle("on", b.dataset.s === s));
-      cancelAnimationFrame(raf);
-      if (s === "video" && C.vid) { C.vid.play().catch(() => {}); }
-      if (C.vid) setTimeout(() => { const ch = list.querySelector('[data-s="video"] canvas'); if (ch && C.vid.readyState >= 2) { const cx = ch.getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); drawCard(cx, "video", 2.2, m, tr, C); } }, 400);
-      if (s === "classic") { prev.innerHTML = `<img src="${classicURL}" alt="P&L card">`; }
-      else {
-        prev.innerHTML = `<canvas width="${W}" height="${H}"></canvas>`;
-        const cv = prev.querySelector("canvas"), x = cv.getContext("2d"), t0 = performance.now();
-        const loop = () => { if (!cv.isConnected) return; const t = (performance.now() - t0) / 1000; drawCard(x, s, isAnim(s) ? t : 9, m, tr, C); if (isAnim(s)) raf = requestAnimationFrame(loop); };
-        loop();
-      }
-      const edit = document.getElementById("gbcEdit"), own = mine && ((s === "photo" && C.photo) || (s === "video" && C.vid));
-      edit.hidden = !own;
-      if (own) document.getElementById("gbcChange").textContent = s === "photo" ? "🔁 Change photo" : "🔁 Change video";
-      const vid = isAnim(s) && pickMime();
-      saveB.textContent = vid ? "Save video" : "Save image";
-      hint.textContent = s === "video" && mine ? "Your first 5 seconds are used." : s === "photo" && mine ? "" : vid ? "Saves a 5-second video. Post it to your story." : GB.inDiscord ? "Opens it in your browser. Press and hold, then tap Save." : 'On a phone, tap Save, then choose "Save Image" or "Save to Photos".';
-    }
     document.getElementById("gbcChange").onclick = () => document.getElementById(style === "photo" ? "gbcFile" : "gbcVid").click();
     document.getElementById("gbcRemove").onclick = async () => {
       const kind = style;
       try { await GB.api("card-bg/remove", { kind }); } catch (err) { return GB.toast(err.message, true); }
-      const chip = list.querySelector(`[data-s="${kind}"]`);
-      if (kind === "photo") { m.cardBg = null; C.photo = null; chip.querySelector("span").textContent = "＋ Photo"; }
-      else { if (C.vid) C.vid.pause(); m.cardVid = null; C.vid = null; chip.querySelector("span").textContent = "＋ Video"; const i = chip.querySelector("i"); if (i) i.remove(); }
-      const cx = chip.querySelector("canvas").getContext("2d"); cx.setTransform(135 / W, 0, 0, 135 / W, 0, 0); cx.fillStyle = "#141416"; cx.fillRect(0, 0, W, H); cx.fillStyle = "#8b8b92"; cx.font = A(300); cx.textAlign = "center"; cx.fillText("+", W / 2, H / 2 + 100); cx.textAlign = "left";
-      pick("classic"); GB.toast(kind === "photo" ? "Photo removed." : "Video removed.");
+      if (kind === "photo") { m.cardBg = null; C.photo = null; } else { if (C.vid) { C.vid.pause(); C.vid.remove(); } m.cardVid = null; C.vid = null; }
+      thumb(kind); pick("classic"); GB.toast(kind === "photo" ? "Photo removed." : "Video removed.");
     };
+
+    // save + story
     const fname = `${m.name.replace(/[^\w-]/g, "")}-${tr ? "trade" : "pnl"}`;
+    async function make(story, onProgress) {
+      const [w, h] = sizeOf(style, story);
+      if (moving(style) && pickMime()) { const k = 720 / W; return record((x, t) => { x.setTransform(k, 0, 0, k, 0, 0); render(x, style, t, m, tr, C, story); }, 720, Math.round(h * k), onProgress); }
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h; render(cv.getContext("2d"), style, 9, m, tr, C, story);
+      return new Promise((r) => cv.toBlob(r, "image/png"));
+    }
+    const ext = (b) => (b.type.includes("mp4") ? "mp4" : b.type.includes("webm") ? "webm" : "png");
     saveB.onclick = async () => {
       saveB.disabled = true;
       try {
         if (style === "classic") { saveB.textContent = "Opening…"; await GB.saveImage(classicURL, fname + ".png"); }
-        else if (isAnim(style) && pickMime()) {
-          const blob = await recordVideo(style, m, tr, C, (p) => (saveB.textContent = `Recording… ${Math.round(p * 100)}%`));
-          saveB.textContent = "Opening…";
-          if (blob) await saveBlob(blob, fname + (blob.type.includes("mp4") ? ".mp4" : ".webm"));
-        } else { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; drawCard(cv.getContext("2d"), style, 9, m, tr, C); saveB.textContent = "Opening…"; await GB.saveImage(cv.toDataURL("image/png"), fname + ".png"); }
+        else { const b = await make(false, (p) => (saveB.textContent = `Recording… ${Math.round(p * 100)}%`)); saveB.textContent = "Opening…"; if (b) await saveBlob(b, `${fname}.${ext(b)}`); }
       } catch (e) { console.error(e); GB.toast("Couldn't save it. Try again.", true); }
       finally { saveB.disabled = false; pick(style); }
     };
-    // 📲 Story: full-screen 9:16 version, straight to the share menu (pick Instagram, then Story)
-    const storyB = document.getElementById("gbcStory");
     storyB.onclick = async () => {
-      storyB.disabled = true; const label = storyB.textContent;
-      try {
-        let blob;
-        if (isAnim(style) && pickMime()) blob = await recordVideo(style, m, tr, C, (p) => (storyB.textContent = `${Math.round(p * 100)}%`), true);
-        else { const cv = document.createElement("canvas"); cv.width = W; cv.height = SH; drawStory(cv.getContext("2d"), style, 9, m, tr, C); blob = await new Promise((r) => cv.toBlob(r, "image/png")); }
-        storyB.textContent = "Opening…";
-        if (blob) await saveBlob(blob, `${fname}-story.${blob.type.includes("mp4") ? "mp4" : blob.type.includes("webm") ? "webm" : "png"}`);
-      } catch (e) { console.error(e); GB.toast("Couldn't make the story. Try again.", true); }
-      finally { storyB.disabled = false; storyB.textContent = label; }
+      storyB.disabled = true; const lab = storyB.textContent;
+      try { const b = await make(true, (p) => (storyB.textContent = `${Math.round(p * 100)}%`)); storyB.textContent = "Opening…"; if (b) await saveBlob(b, `${fname}-story.${ext(b)}`); }
+      catch (e) { console.error(e); GB.toast("Couldn't make the story. Try again.", true); }
+      finally { storyB.disabled = false; storyB.textContent = lab; }
     };
     pick(style);
   };
