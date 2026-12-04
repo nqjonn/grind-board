@@ -192,14 +192,69 @@
     rec.stop(); await done; stream.getTracks().forEach((tk) => tk.stop());
     return new Blob(chunks, { type: mime.split(";")[0] });
   }
+  // Small GIF decoder for phones without ImageDecoder (iPhone Safari, Discord on iOS). Returns full frames as canvases.
+  function decodeGif(buf) {
+    const b = new Uint8Array(buf); let p = 0;
+    const u16 = () => b[p++] | (b[p++] << 8);
+    if (String.fromCharCode(b[0], b[1], b[2]) !== "GIF") throw new Error("That isn't a GIF.");
+    p = 6; const W = u16(), H = u16(), f = b[p++]; p += 2;
+    const readCT = (n) => { const t = []; for (let i = 0; i < n; i++) t.push([b[p++], b[p++], b[p++]]); return t; };
+    const gct = f & 0x80 ? readCT(1 << ((f & 7) + 1)) : null;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d");
+    const frames = []; let delay = 100, trans = -1, disp = 0;
+    const subBlocks = () => { const out = []; let n; while ((n = b[p++])) { for (let i = 0; i < n; i++) out.push(b[p + i]); p += n; } return out; };
+    while (p < b.length) {
+      const k = b[p++];
+      if (k === 0x3b) break;
+      if (k === 0x21) { const l = b[p++]; if (l === 0xf9) { p++; const pk = b[p++]; disp = (pk >> 2) & 7; delay = (u16() || 10) * 10; trans = pk & 1 ? b[p] : -1; p += 2; } else subBlocks(); continue; }
+      if (k !== 0x2c) break;
+      const fx = u16(), fy = u16(), fw = u16(), fh = u16(), pk = b[p++];
+      const lct = pk & 0x80 ? readCT(1 << ((pk & 7) + 1)) : null, ct = lct || gct, inter = pk & 0x40;
+      const minCode = b[p++], data = subBlocks();
+      // LZW
+      const px = new Uint8Array(fw * fh); let clear = 1 << minCode, eoi = clear + 1, size = minCode + 1, mask = (1 << size) - 1, next = eoi + 1;
+      const pre = new Int32Array(4096), suf = new Uint8Array(4096), stack = new Uint8Array(4097); let prev = -1, first = 0, o = 0, bits = 0, acc = 0, i = 0;
+      for (let c = 0; c < clear; c++) suf[c] = c;
+      while (o < px.length) {
+        while (bits < size && i < data.length) { acc |= data[i++] << bits; bits += 8; }
+        if (bits < size) break;
+        let code = acc & mask; acc >>= size; bits -= size;
+        if (code === clear) { size = minCode + 1; mask = (1 << size) - 1; next = eoi + 1; prev = -1; continue; }
+        if (code === eoi) break;
+        if (prev === -1) { px[o++] = suf[code]; prev = code; first = code; continue; }
+        let sp = 0, cur = code;
+        if (code >= next) { stack[sp++] = first; cur = prev; }
+        while (cur >= clear) { stack[sp++] = suf[cur]; cur = pre[cur]; }
+        first = suf[cur]; stack[sp++] = first;
+        while (sp && o < px.length) px[o++] = stack[--sp];
+        if (next < 4096) { pre[next] = prev; suf[next] = first; next++; if (next > mask && size < 12) { size++; mask = (1 << size) - 1; } }
+        prev = code;
+      }
+      const before = disp === 3 ? cx.getImageData(0, 0, W, H) : null;
+      const img = cx.getImageData(fx, fy, fw, fh), d = img.data;
+      const rows = inter ? [...Array(fh).keys()].filter((y) => y % 8 === 0).concat([...Array(fh).keys()].filter((y) => y % 8 === 4), [...Array(fh).keys()].filter((y) => y % 4 === 2), [...Array(fh).keys()].filter((y) => y % 2 === 1)) : null;
+      for (let r = 0; r < fh; r++) { const y = rows ? rows[r] : r; for (let x = 0; x < fw; x++) { const v = px[r * fw + x]; if (v === trans || !ct || !ct[v]) continue; const q = (y * fw + x) * 4; d[q] = ct[v][0]; d[q + 1] = ct[v][1]; d[q + 2] = ct[v][2]; d[q + 3] = 255; } }
+      cx.putImageData(img, fx, fy);
+      const fr = document.createElement("canvas"); fr.width = W; fr.height = H; fr.getContext("2d").drawImage(cv, 0, 0);
+      frames.push({ img: fr, d: delay / 1000 });
+      if (disp === 2) cx.clearRect(fx, fy, fw, fh); else if (disp === 3 && before) cx.putImageData(before, 0, 0);
+      delay = 100; trans = -1; disp = 0;
+      if (frames.length >= 300) break;
+    }
+    if (!frames.length) throw new Error("Couldn't read that GIF.");
+    return frames;
+  }
   // Your clip becomes a 5-second 1080x1920 file on the phone (full story quality, plays everywhere). Short clips loop.
   async function shrinkClip(file, onProgress) {
     let drawFrame, cleanup = () => {};
     if (file.type === "image/gif") {
-      if (!("ImageDecoder" in window)) throw new Error("GIFs aren't supported on this device. Try a video instead.");
-      const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: "image/gif" }); await dec.tracks.ready;
-      const n = dec.tracks.selectedTrack.frameCount, frames = [];
-      for (let i = 0; i < n && i < 300; i++) { const { image } = await dec.decode({ frameIndex: i }); frames.push({ img: image, d: (image.duration || 100000) / 1e6 }); }
+      let frames = [];
+      if ("ImageDecoder" in window) {
+        try { const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: "image/gif" }); await dec.tracks.ready;
+          const n = dec.tracks.selectedTrack.frameCount;
+          for (let i = 0; i < n && i < 300; i++) { const { image } = await dec.decode({ frameIndex: i }); frames.push({ img: image, d: (image.duration || 100000) / 1e6 }); } } catch (e) { frames = []; }
+      }
+      if (!frames.length) frames = decodeGif(await file.arrayBuffer());
       const total = frames.reduce((a, f) => a + f.d, 0) || 1;
       drawFrame = (x, t) => { let tt = t % total, i = 0; while (i < frames.length - 1 && tt > frames[i].d) { tt -= frames[i].d; i++; } coverDraw(x, frames[i].img, 0, 0, 1080, 1920); };
       cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
@@ -229,8 +284,8 @@
     C.classicImg = await loadImg(classicURL);
     const prev = document.getElementById("gbcPrev"), list = document.getElementById("gbcStyles"), saveB = document.getElementById("gbcSave"), storyB = document.getElementById("gbcStory"), hint = document.getElementById("gbcHint");
     const has = { photo: () => !!C.photo, video: () => !!C.vid, trade: () => !!C.ghost };
-    const NAMES = { classic: "Classic", photo: "Your photo", video: "Your video", trade: "Trade fade" };
-    const EMPTY = { photo: "＋ Photo", video: "＋ Video" };
+    const NAMES = { classic: "Classic", photo: "Your photo", video: "Video / GIF", trade: "Trade fade" };
+    const EMPTY = { photo: "＋ Photo", video: "＋ Video / GIF" };
     const styles = ["classic", "photo", "video", "trade"].filter((s) => s === "classic" || (s === "trade" ? has.trade() : mine || has[s]()));
     const moving = (s) => s === "video" && has.video();
     let style = store.get("gb_card_style") || "classic";
@@ -275,14 +330,15 @@
     // uploads
     document.getElementById("gbcFile").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
+      if (f.type === "image/gif") { e.target.value = ""; return useClip(f); }
       const im = await loadImg(URL.createObjectURL(f)); if (!im) return GB.toast("Couldn't read that image.", true);
       const sc = Math.min(1, 1920 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
       const data = cv.toDataURL("image/jpeg", 0.9);
       try { const r = await GB.api("card-bg", { image: data }); m.cardBg = r.url || data; } catch (err) { return GB.toast(err.message, true); }
       C.photo = await loadImg(data); thumb("photo"); pick("photo"); GB.toast("Photo saved. It's your card background now."); e.target.value = "";
     };
-    document.getElementById("gbcVid").onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return;
+    document.getElementById("gbcVid").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) await useClip(f); };
+    async function useClip(f) {
       const lab = list.querySelector('[data-s="video"] span'); lab.textContent = "Loading…";
       try {
         const blob = await shrinkClip(f, (p) => (lab.textContent = `Prepping ${Math.round(p * 100)}%`));
@@ -292,10 +348,9 @@
         const src = r.url || URL.createObjectURL(blob);
         if (C.vid) { C.vid.pause(); C.vid.remove(); }
         m.cardVid = src; delete vidCache[src]; C.vid = await loadVid(src);
-        thumb("video"); pick("video"); GB.toast("Video saved. It's your card background now.");
+        thumb("video"); pick("video"); GB.toast(f.type === "image/gif" ? "GIF saved. It's your card background now." : "Video saved. It's your card background now.");
       } catch (err) { thumb("video"); GB.toast(err.message || "Couldn't use that video.", true); }
-      e.target.value = "";
-    };
+    }
     document.getElementById("gbcChange").onclick = () => document.getElementById(style === "photo" ? "gbcFile" : "gbcVid").click();
     document.getElementById("gbcRemove").onclick = async () => {
       const kind = style;
