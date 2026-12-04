@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
+import { announce, unannounce, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -155,6 +155,7 @@ app.post("/api/checkin", (req, res) => {
   const c = S.setCheckin(u.id, req.body.done);
   res.json({ ok: true, done: c.done });
   if (c.total && c.done.length === c.total) announce(u.id).catch(console.error);
+  else unannounce(u.id).catch(console.error);
 });
 
 // Replace your rule list (auto-saved). Today's check-offs follow the rule text, so editing doesn't wipe them.
@@ -166,6 +167,7 @@ app.post("/api/rules", (req, res) => {
   u.rules = list; u.joined = true; S.save();
   if (c) S.setCheckin(u.id, list.map((r, i) => (doneText.includes(r) ? i : -1)).filter((i) => i >= 0));
   res.json({ ok: true, rules: u.rules, done: S.getCheckin(u.id)?.done || [] });
+  unannounce(u.id).catch(console.error);
 });
 
 // Log a trade: title + win/loss + optional P&L. Posts to #wins or #losses.
@@ -182,7 +184,7 @@ app.post("/api/trade", async (req, res) => {
   if (String(req.body.rr || "").trim()) t.rr = String(req.body.rr).trim().slice(0, 12);
   t.accounts = S.accts({ accounts: req.body.accounts }); u.accounts = t.accounts;
   S.save();
-  S.feed(u.id, `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
+  S.feed(u.id, `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`, `t:${t.id}`);
   // Optional screenshot: saved to the proof wall and attached to the #wins / #losses post.
   let proof = null, file = null;
   if (req.body.image) {
@@ -206,6 +208,10 @@ app.post("/api/trade/delete", (req, res) => {
   // Its screenshot leaves the proof wall too.
   const gone = d.proofs.filter((p) => p.userId === u.id && (t.img ? p.file === t.img : Math.abs(p.at - t.at) < 60000)).map((p) => p.id);
   d.proofs = d.proofs.filter((p) => !gone.includes(p.id));
+  S.unfeed(`t:${t.id}`);
+  // Today's result follows whatever trades are left today.
+  const c = S.getCheckin(u.id, t.date);
+  if (c) { const left = d.trades.filter((x) => x.userId === u.id && x.date === t.date).at(-1); Object.assign(c, left ? { result: left.result, pnl: left.pnl, note: left.title } : { result: null, pnl: "", note: "" }); }
   S.save();
   res.json({ ok: true, proofs: gone });
   unpostTrade(t).then(() => S.save()).catch(console.error);
@@ -247,6 +253,7 @@ app.post("/api/trade/edit", async (req, res) => {
   // Keep today's check-in in step when it's today's trade.
   const c = S.getCheckin(u.id);
   if (t.date === S.today() && c) Object.assign(c, { result: t.result, pnl: t.pnl, note: t.title });
+  S.refeed(`t:${t.id}`, `${t.result === "win" ? "🟢 WIN" : t.result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
   S.save();
   res.json({ ok: true, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
   (async () => {

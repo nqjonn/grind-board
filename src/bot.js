@@ -122,7 +122,7 @@ export async function announce(uid) {
   const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
   if (pct <= c.posted) return;
   c.posted = pct; S.save();
-  S.feed(uid, pct === 100 ? `hit ${c.done.length}/${c.total} · perfect day 🔥` : `checked in ${c.done.length}/${c.total}`);
+  S.feed(uid, pct === 100 ? `hit ${c.done.length}/${c.total} · perfect day 🔥` : `checked in ${c.done.length}/${c.total}`, pct === 100 ? `p:${S.today()}:${uid}` : undefined);
   const ch = await channel();
   if (!ch) return;
   const missed = u.rules.filter((_, i) => !c.done.includes(i));
@@ -133,7 +133,18 @@ export async function announce(uid) {
       (pct === 100 ? `💯 <@${uid}> **PERFECT DAY** — all ${c.total} rules hit` : `✅ <@${uid}> checked in **${c.done.length}/${c.total}**`) +
       `\n\`${bar(pct)}\` ${pct}% · 🔥 ${S.streak(uid)}-day streak` +
       (missed.length ? `\nMissed: ${missed.join(", ")}` : ""));
-  await ch.send({ embeds: [e], components: [row(dashRow())], allowedMentions: { users: [] } });
+  const sent = await ch.send({ embeds: [e], components: [row(dashRow())], allowedMentions: { users: [] } });
+  if (pct === 100 && sent) { c.pmsg = sent.id; c.pch = ch.id; S.save(); }
+}
+// Someone unticked a rule after their perfect day posted: take the post and the Live line back.
+export async function unannounce(uid) {
+  const c = S.getCheckin(uid);
+  if (!c) return;
+  const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
+  if (pct === 100 || (c.posted ?? -1) < 100) return;
+  S.unfeed(`p:${S.today()}:${uid}`);
+  if (c.pmsg && c.pch) { try { const ch = await client.channels.fetch(c.pch); await ch.messages.delete(c.pmsg); } catch (e) { console.error("unannounce", e.message); } }
+  c.pmsg = c.pch = null; c.posted = pct; S.save();
 }
 
 // A new person opened Grind Board for the first time.
@@ -347,6 +358,7 @@ async function onButton(i) {
     const d = new Set(S.getCheckin(u.id)?.done || []);
     d.has(k) ? d.delete(k) : d.add(k);
     S.setCheckin(u.id, [...d]);
+    unannounce(u.id).catch(console.error);
     return i.update(checklist(u));
   }
   if (i.customId.startsWith("r:")) {
@@ -373,7 +385,7 @@ client.on(Events.InteractionCreate, async (i) => {
       const u = who(i), r = i.customId.slice(2);
       const pnl = i.fields.getTextInputValue("pnl").trim(), title = i.fields.getTextInputValue("title").trim();
       S.setResult(u.id, r, pnl, title);
-      S.feed(u.id, `${r === "win" ? "🟢 WIN" : "🔴 L"} · ${title}${pnl ? " " + pnl : ""}`);
+      S.feed(u.id, `${r === "win" ? "🟢 WIN" : "🔴 L"} · ${title}${pnl ? " " + pnl : ""}`, `t:${(S.data().trades || []).filter((t) => t.userId === u.id).at(-1)?.id}`);
       await postResult(u.id, r, { title, pnl, trade: (S.data().trades || []).filter((t) => t.userId === u.id).at(-1) });
       const where = S.data().config[RES[r].ch];
       if (i.isFromMessage()) await i.update({ content: `Logged ${RES[r].emoji} **${RES[r].label}**${where ? ` and posted in <#${where}>` : ""}. Got a screenshot? Use \`/proof result:${r}\`.`, components: [] });

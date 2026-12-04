@@ -199,8 +199,11 @@ export const leaderboard = () =>
 export function joinWaitlist(uid) { db.waitlist ||= []; if (!db.waitlist.includes(uid)) { db.waitlist.push(uid); save(); } return db.waitlist.length; }
 
 // ---------- feed + proof ----------
-export function feed(uid, text) {
-  db.feed.unshift({ userId: uid, text, at: Date.now() });
+// key lets a feed line be taken back or reworded later (a deleted trade, a perfect day that's no longer perfect).
+export function unfeed(key) { const n = db.feed.length; db.feed = db.feed.filter((f) => f.key !== key); if (db.feed.length !== n) save(); }
+export function refeed(key, text) { const f = db.feed.find((x) => x.key === key); if (f) { f.text = text; save(); } }
+export function feed(uid, text, key) {
+  db.feed.unshift({ userId: uid, text, at: Date.now(), ...(key ? { key } : {}) });
   db.feed = db.feed.slice(0, 40);
   save();
 }
