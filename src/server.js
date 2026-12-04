@@ -181,7 +181,7 @@ app.post("/api/trade", async (req, res) => {
   let proof = null, file = null;
   if (req.body.image) {
     file = saveImage(req.body.image, u.id);
-    if (file) proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : ""));
+    if (file) { proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : "")); t.img = file; S.save(); }
   }
   res.json({ ok: true, trade: t, proof: proof ? S.proofOut(proof) : null });
   postResult(u.id, result, { title: t.title, pnl: t.pnl, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);

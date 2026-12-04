@@ -240,6 +240,13 @@ export function allTime(uid) {
   };
 }
 
+// The screenshot logged with a trade (older trades: the proof photo posted within a minute of it).
+function tradeImg(t) {
+  if (t.img) return "uploads/" + t.img;
+  const p = db.proofs.find((p) => p.userId === t.userId && Math.abs(p.at - t.at) < 60000);
+  return p ? "uploads/" + p.file : null;
+}
+
 // ---------- what the dashboard reads ----------
 export function state(key) {
   const r = ensureRound();
@@ -262,7 +269,7 @@ export function state(key) {
       results: roundDates().map((d) => getCheckin(u.id, d)?.result || null),
       record: record(u.id),
       allTime: allTime(u.id),
-      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at })),
+      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: t.pnlNum, at: t.at, img: tradeImg(t) })),
     })),
     proofs: db.proofs.slice(-300).map(proofOut),
     feed: db.feed.slice(0, 20),
