@@ -191,6 +191,22 @@ app.post("/api/trade/delete", (req, res) => {
   res.json({ ok: true });
 });
 
+// Fonts are served from this site, because Discord Activities block Google Fonts.
+let outfitFont = null;
+app.get("/fonts/outfit.woff2", async (req, res) => {
+  try {
+    if (!outfitFont) {
+      const css = await (await fetch("https://fonts.googleapis.com/css2?family=Outfit:wght@400..800&display=swap", { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" } })).text();
+      const latin = css.split("/*").find((b) => b.trim().startsWith("latin */")) || css;
+      const url = latin.match(/url\((https:[^)]+\.woff2)\)/)[1];
+      outfitFont = Buffer.from(await (await fetch(url)).arrayBuffer());
+    }
+    res.setHeader("Content-Type", "font/woff2");
+    res.setHeader("Cache-Control", "public, max-age=2592000");
+    res.end(outfitFont);
+  } catch (e) { console.error("font", e.message); res.status(502).end(); }
+});
+
 app.post("/api/notify", (req, res) => {
   const u = auth(req, res); if (!u) return;
   res.json({ count: S.joinWaitlist(u.id) });
@@ -224,7 +240,7 @@ app.post("/api/avatar", (req, res) => {
 const DESIGN = (process.env.DESIGN || "").toLowerCase();
 if (["broadcast", "tape", "rings", "noir"].includes(DESIGN)) app.get("/", (req, res) => { res.setHeader("Cache-Control", "no-cache"); res.sendFile(path.join(here, "..", "public", DESIGN + ".html")); });
 app.use("/uploads", express.static(S.UPLOADS, { maxAge: "7d" }));
-app.use(express.static(path.join(here, "..", "public"), { setHeaders: (r, f) => { if (f.endsWith(".mjs")) r.setHeader("Content-Type", "text/javascript"); if (/\.(html|js|mjs|css)$/.test(f)) r.setHeader("Cache-Control", "no-cache"); } }));
+app.use(express.static(path.join(here, "..", "public"), { setHeaders: (r, f) => { if (f.endsWith(".mjs")) r.setHeader("Content-Type", "text/javascript"); if (/\.(html|js|mjs|css)$/.test(f)) r.setHeader("Cache-Control", "no-cache"); if (/\.(ttf|woff2)$/.test(f)) r.setHeader("Cache-Control", "public, max-age=2592000"); } }));
 
 export function startServer() {
   const port = Number(process.env.PORT || 3000);
