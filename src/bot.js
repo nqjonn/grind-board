@@ -111,7 +111,20 @@ export async function announce(uid) {
       (pct === 100 ? `💯 <@${uid}> **PERFECT DAY** — all ${c.total} rules hit` : `✅ <@${uid}> checked in **${c.done.length}/${c.total}**`) +
       `\n\`${bar(pct)}\` ${pct}% · 🔥 ${S.streak(uid)}-day streak` +
       (missed.length ? `\nMissed: ${missed.join(", ")}` : ""));
-  await ch.send({ embeds: [e], allowedMentions: { users: [] } });
+  await ch.send({ embeds: [e], components: [row(dashRow())], allowedMentions: { users: [] } });
+}
+
+// A new person opened Grind Board for the first time.
+export async function announceJoin(uid) {
+  const u = S.data().users[uid];
+  const ch = await channel();
+  if (!u || !ch) return;
+  S.feed(uid, "joined the grind 🔥");
+  const e = new EmbedBuilder()
+    .setColor(FLAME)
+    .setThumbnail(u.avatar || null)
+    .setDescription(`🔥 <@${uid}> **just joined the grind.**\nWelcome in. Set your rules, close your ring every day, and let's get it.`);
+  await ch.send({ embeds: [e], components: [row(dashRow("Join them"))], allowedMentions: { users: [] } }).catch(() => {});
 }
 
 // ---------- scheduled posts ----------
@@ -119,7 +132,7 @@ export async function postCheckin() {
   if (S.roundOver()) {
     const r = S.startNewRound();
     const ch0 = await channel();
-    ch0?.send(`🏁 **Round ${r.number} starts today.** Streaks reset. Update your rules with \`/rules\` if you want.`);
+    ch0?.send({ content: `🏁 **Round ${r.number} starts today.** Streaks reset. Want new rules? Update them in Grind Board.`, components: [row(dashRow())] });
   }
   const ch = await channel();
   if (!ch) return;
@@ -127,7 +140,7 @@ export async function postCheckin() {
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setTitle(`🔔 Check-in time · ${dayLine()}`)
-    .setDescription("Hit the button, tap the rules you followed, submit. Everyone sees the results.\nNo rules yet? Use `/rules add`.");
+    .setDescription("Open Grind Board, tap the rules you followed today and log your trades. The crew sees it all.\nNo rules yet? Add them when it opens.");
   await ch.send({
     content: ms.map((u) => `<@${u.id}>`).join(" ") || null,
     embeds: [e],
@@ -151,13 +164,13 @@ export async function postBoard(final = false) {
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setTitle(`📊 Daily board · ${dayLine()}`)
-    .setDescription(lines.join("\n") || "Nobody has rules yet. `/rules add` to get on the board.")
+    .setDescription(lines.join("\n") || "Nobody has rules yet. Open Grind Board and add yours to get on the board.")
     .setFooter({ text: `${rows.filter((r) => r.p === 100).length} perfect · ${rows.filter((r) => r.p >= 0).length}/${rows.length} checked in` });
   const ghosts = rows.filter((r) => r.p < 0).map((r) => `<@${r.u.id}>`);
   await ch.send({
     content: ghosts.length ? `${ghosts.join(" ")} you haven't checked in yet. Clock's ticking ⏰` : null,
     embeds: [e],
-    components: [row(new ButtonBuilder().setCustomId("open").setLabel("Check in").setEmoji("✅").setStyle(ButtonStyle.Success), dashRow())],
+    components: [row(dashRow(), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
   });
   if (final) {
     const lb = S.leaderboard();
@@ -165,8 +178,8 @@ export async function postBoard(final = false) {
       .setColor(0xffc93c)
       .setTitle(`🏆 Round ${S.ensureRound().number} final results`)
       .setDescription(lb.map((r, i) => `${medal[i] || `**${i + 1}.**`} <@${r.id}> — **${r.avg}%** avg`).join("\n") || "No results.")
-      .setFooter({ text: "New round starts tomorrow. Update your rules with /rules." });
-    await ch.send({ embeds: [fe] });
+      .setFooter({ text: "New round starts tomorrow. Update your rules in Grind Board." });
+    await ch.send({ embeds: [fe], components: [row(dashRow())] });
   }
 }
 

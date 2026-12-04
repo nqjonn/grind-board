@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, postProofFromWeb, postResult, isOwner, clearChannels, postWelcome } from "./bot.js";
+import { announce, announceJoin, postProofFromWeb, postResult, isOwner, clearChannels, postWelcome } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -65,8 +65,10 @@ app.get("/auth/callback", async (req, res) => {
       name = mem.nick || name;
     }
     const avatar = du.avatar ? `https://cdn.discordapp.com/avatars/${du.id}/${du.avatar}.png?size=256` : null;
+    const isNew = !S.data().users[du.id]?.joined;
     const u = S.user(du.id, name, avatar);
     u.joined = true; S.save();
+    if (isNew) announceJoin(u.id);
     setSession(res, u.key);
     res.redirect("/?welcome=1#k=" + encodeURIComponent(u.key)); // the page keeps it so phones stay logged in
   } catch (e) {
@@ -93,8 +95,10 @@ app.post("/api/activity-token", async (req, res) => {
       const mr = await fetch(`https://discord.com/api/users/@me/guilds/${GUILD_ID}/member`, { headers: H });
       if (mr.ok) { const mem = await mr.json(); name = mem.nick || name; }
     }
+    const isNew = !S.data().users[du.id]?.joined;
     const u = S.user(du.id, name, du.avatar ? `https://cdn.discordapp.com/avatars/${du.id}/${du.avatar}.png?size=256` : null);
     u.joined = true; S.save();
+    if (isNew) announceJoin(u.id);
     res.json({ access_token: tok.access_token, key: u.key });
   } catch (e) { console.error(e); res.status(500).json({ error: "Discord login failed." }); }
 });

@@ -72,6 +72,12 @@ export function fmt12(hhmm) {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
+// Eastern time label (the crew runs on ET; Central is always one hour behind).
+export function fmtET(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return fmt12(`${(h + 1) % 24}:${String(m).padStart(2, "0")}`) + " ET";
+}
+
 // ---------- rounds ----------
 export function ensureRound() {
   if (!db.round) {
@@ -242,7 +248,7 @@ export function state(key) {
   return {
     round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)) },
     roundsPlayed: roundsList().length,
-    checkinTime: fmt12(db.config.checkinTime) + " CT",
+    checkinTime: fmtET(db.config.checkinTime),
     members: members().map((u) => ({
       id: u.id,
       name: u.name,
