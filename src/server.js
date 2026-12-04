@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, postProofFromWeb, postResult, isOwner, clearChannels } from "./bot.js";
+import { announce, postProofFromWeb, postResult, isOwner, clearChannels, postWelcome } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -215,6 +215,12 @@ app.post("/api/admin/wipe", async (req, res) => {
   S.wipeAll();
   console.log("[admin] wiped by", u.id, JSON.stringify(channels));
   res.json({ ok: true, channels });
+});
+
+app.post("/api/admin/welcome", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (!(await isOwner(u.id))) return res.status(403).json({ error: "Only the server owner can do this." });
+  try { res.json(await postWelcome()); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post("/api/notify", (req, res) => {

@@ -355,6 +355,35 @@ client.once(Events.ClientReady, async (c) => {
 });
 
 // Used by the website when someone posts proof there.
+// Owner-only: post the welcome / how-it-works guide (text + 6 images) and pin it.
+const WELCOME_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "public", "welcome");
+export async function postWelcome() {
+  const g = await client.guilds.fetch(process.env.GUILD_ID);
+  const chs = await g.channels.fetch();
+  const ch = chs.find((c) => c && c.isTextBased?.() && /how-it-works/.test(c.name));
+  if (!ch) throw new Error("No how-it-works channel found.");
+  const files = [0, 1, 2, 3, 4, 5].map((i) => new AttachmentBuilder(fs.readFileSync(path.join(WELCOME_DIR, `grind-board-${i}.png`)), { name: `grind-board-${i}.png` }));
+  const first = await ch.send({
+    content: "# 🔥 Welcome to Grind Board\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇",
+    files,
+  });
+  const lines = [
+    "## Quick rules",
+    "• Your ring = rules followed. **Losses never hurt it.**",
+    "• Check in every day. New rounds start every 30 days.",
+    "• Wins, losses and break-evens post to their own channels automatically.",
+  ];
+  const ids = S.data().config;
+  if (ids.winsChannelId || ids.lossesChannelId || ids.breakevenChannelId) lines.push(`  ${ids.winsChannelId ? `<#${ids.winsChannelId}>` : ""} ${ids.lossesChannelId ? `<#${ids.lossesChannelId}>` : ""} ${ids.breakevenChannelId ? `<#${ids.breakevenChannelId}>` : ""}`);
+  lines.push("", "Questions? Ask in here. Let's get it 💪");
+  const msg = { content: lines.join("\n") };
+  if (DASH) msg.components = [row(dashRow("Open Grind Board"))];
+  await ch.send(msg);
+  let pinned = true;
+  try { await first.pin(); } catch { pinned = false; }
+  return { channel: ch.name, pinned };
+}
+
 // Owner-only: delete recent messages in the board, wins and losses channels.
 export async function isOwner(uid) {
   try { const g = await client.guilds.fetch(process.env.GUILD_ID); return g.ownerId === uid; } catch { return false; }
