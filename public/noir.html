@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Grind Board</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="gb.css?v=9">
+<style>
+@font-face{font-family:Outfit;src:url(fonts/outfit.woff2) format("woff2");font-weight:400 800;font-display:swap}
+@font-face{font-family:Anton;src:url(fonts/Anton-Regular.ttf) format("truetype");font-weight:400;font-display:swap}
+</style>
+<link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="gb.css?v=10">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -124,7 +128,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .crew{background:#16c172;border-color:transparent!important;color:#fff;display:flex;flex-direction:column;justify-content:space-between;min-height:260px;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 24px 60px -24px rgba(22,193,114,.65);transition:background .5s,box-shadow .5s}
 .crew.neg{background:#f0414d;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 24px 60px -24px rgba(240,65,77,.65)}
 .crew span{font-weight:700}
-.crew b{font-family:Anton,Outfit,sans-serif;font-weight:400;font-size:clamp(72px,9vw,112px);line-height:.95;letter-spacing:.01em;color:#fff}
+.crew b{display:block;white-space:nowrap;overflow:hidden;font-family:Anton,Outfit,sans-serif;font-weight:400;font-size:clamp(72px,9vw,112px);line-height:.95;letter-spacing:.01em;color:#fff}
 .prow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .prow:first-child{border-top:0}
 .pbar{height:14px;border-radius:999px;background:var(--emp);overflow:hidden;margin-top:6px;position:relative}
@@ -141,7 +145,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .st{padding:20px}
 .st .l{color:var(--mut);font-weight:600;font-size:14px}
-.st .v{font-size:clamp(30px,4vw,42px);font-weight:800;letter-spacing:-.03em;margin-top:4px;display:block;line-height:1.1}
+.st .v{font-size:clamp(30px,4vw,42px);font-weight:800;letter-spacing:-.03em;margin-top:4px;display:block;line-height:1.1;white-space:nowrap;overflow:hidden}
 .st .s{color:#5c5c62;font-size:13px;font-weight:600}
 .st.big{grid-column:span 2;grid-row:span 2;display:flex;flex-direction:column;justify-content:space-between;min-height:290px;background:#16c172;border-color:transparent;color:#fff}
 .st.big.neg{background:#f0414d}
@@ -264,7 +268,7 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
 
-<script src="gb.js?v=9"></script>
+<script src="gb.js?v=10"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
@@ -298,6 +302,12 @@ $("crewCard").onclick=$("crewCard2").onclick=GB.showGroupRecap;
 $("myCard").onclick=()=>{const me=GB.me();me?GB.showRecap(me):GB.openProfile()};
 $("pnlCard").onclick=()=>{const me=GB.me();me?GB.showPnlCard(me):GB.openProfile()};
 
+// ---------- shrink a big number until it fits its box ----------
+function fitEl(el,text){if(!el)return;el.dataset.fit=text;el.style.fontSize="";const keep=el.textContent;el.textContent=text;let s=parseFloat(getComputedStyle(el).fontSize);
+ while(el.scrollWidth>el.clientWidth+1&&s>20){s-=2;el.style.fontSize=s+"px"}el.textContent=keep}
+let fitT;addEventListener("resize",()=>{clearTimeout(fitT);fitT=setTimeout(()=>document.querySelectorAll("[data-fit]").forEach(el=>{const t=el.textContent;fitEl(el,el.dataset.fit);el.textContent=t}),150)});
+document.fonts&&document.fonts.ready.then(()=>document.querySelectorAll("[data-fit]").forEach(el=>{const t=el.textContent;fitEl(el,el.dataset.fit);el.textContent=t}));
+
 // ---------- This round / All time ----------
 let RANGE="round";
 function AT(m){if(RANGE==="all"&&m.allTime){const a=m.allTime;return{pnl:a.pnl,w:a.record.w,l:a.record.l,rate:a.rate,rules:a.rules,perfect:a.perfect,days:a.days,best:a.bestStreak,bestDay:a.bestDay?`${GB.money(a.bestDay.pnl)} · round ${a.bestDay.round}, day ${a.bestDay.day}`:"",rounds:a.rounds||[]}}
@@ -307,7 +317,7 @@ const label=()=>RANGE==="all"?"all time":"this round";
 function drawPnl(){const ms=S.members,all=ms.map(AT),crew=all.reduce((a,x)=>a+x.pnl,0),tw=all.reduce((a,x)=>a+x.w,0),tl=all.reduce((a,x)=>a+x.l,0);
  $("pnlSub").textContent=RANGE==="all"?`Every trade the crew has logged · ${S.roundsPlayed||1} round${(S.roundsPlayed||1)===1?"":"s"}`:"Adds up automatically from every logged trade this round";
  $("crew").className="t crew rv in"+(crew<0?" neg":"");$("crew").innerHTML=`<span>Crew P&amp;L ${label()}</span><b data-m="${crew}">$0</b><span>${tw} wins · ${tl} losses · ${tw+tl?Math.round(tw/(tw+tl)*100):0}% win rate</span>`;
- const cb=$("crew").querySelector("[data-m]");GB.onView($("crew"),()=>GB.count(cb,+cb.dataset.m,v=>GB.money(v)));
+ const cb=$("crew").querySelector("[data-m]");fitEl(cb,GB.money(crew));GB.onView($("crew"),()=>GB.count(cb,+cb.dataset.m,v=>GB.money(v)));
  const bp=ms.map(m=>[m,AT(m)]).sort((a,b)=>b[1].pnl-a[1].pnl),mx=Math.max(1,...bp.map(([,x])=>Math.abs(x.pnl)));
  $("plist").innerHTML=bp.map(([m,x])=>`<div class="prow" data-id="${E(m.id)}">${GB.avatar(m,40)}<div><div style="display:flex;justify-content:space-between;gap:8px"><b>${E(m.name)}</b><span class="wl">${x.w}W · ${x.l}L · ${x.rate}%</span></div><div class="pbar"><i data-w="${Math.abs(x.pnl)/mx*100}" style="background:${x.pnl>=0?'var(--g)':'var(--r)'}"></i></div></div><span class="pv ${x.pnl>=0?'up':'dn'}">${GB.money(x.pnl)}</span></div>`).join("");
  document.querySelectorAll(".prow").forEach(r=>r.onclick=()=>GB.showPerson(r.dataset.id));
@@ -320,7 +330,7 @@ function drawStats(){const me=GB.me(),R=S.round;
  $("statsBody").innerHTML=`<div class="stats"><div class="t st big ${x.pnl<0?"neg":""} flip"><span class="l">${RANGE==="all"?"All-time P&amp;L":"P&amp;L this round"}</span><span class="v" id="stBig">$0</span><span class="s">${RANGE==="all"?"every trade you've logged":"resets every "+R.length+" days"}${x.bestDay?" · best day "+x.bestDay:""}</span></div>`+
   cards.map(([l,v,s],i)=>`<div class="t st flip" style="animation-delay:${.06*(i+1)}s"><span class="l">${l}</span><span class="v">${v}</span><span class="s">${s}</span></div>`).join("")+`</div>`+
   (RANGE==="all"&&x.rounds.length?`<div class="rounds">${x.rounds.map(r=>`<span>Round ${r.number}${r.number===R.number?" (now)":""} · <b class="${r.pnl>=0?"up":"dn"}">${GB.money(r.pnl)}</b> · ${r.rules}% rules</span>`).join("")}</div>`:"");
- GB.count($("stBig"),x.pnl,v=>GB.money(v))}
+ fitEl($("stBig"),GB.money(x.pnl));document.querySelectorAll("#statsBody .st:not(.big) .v").forEach(v=>fitEl(v,v.textContent));GB.count($("stBig"),x.pnl,v=>GB.money(v))}
 document.querySelectorAll(".seg").forEach(sg=>sg.onclick=e=>{const b=e.target.closest("button");if(!b)return;RANGE=b.dataset.r;
  document.querySelectorAll(".seg").forEach(s=>{s.classList.toggle("all",RANGE==="all");s.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.r===RANGE))});drawPnl();drawStats()});
 
@@ -365,10 +375,10 @@ async function avatarC(x,m,cx,cy,r){x.save();x.beginPath();x.arc(cx,cy,r,0,Math.
 function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle="#000000";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillText("🔥",84,130);x.fillStyle="#f4f4f5";x.font=F(800,38);x.fillText("Grind Board",156,129);x.fillStyle="#8b8b92";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
 function foot(x){x.fillStyle="#5c5c62";x.font=F(600,30);x.textAlign="center";x.fillText("NqJonn's Community",540,1862);x.textAlign="left"}
 function fit(x,t,max,w,size){let s=size;x.font=F(800,s);while(x.measureText(t).width>max&&s>30){s-=4;x.font=F(800,s)}return s}
-GB.recap=async m=>{await document.fonts.load("800 80px Outfit");await document.fonts.load("600 30px Outfit");const S=GB.state(),R=S.round,c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
+GB.recap=async m=>{await Promise.all([document.fonts.load("800 80px Outfit"),document.fonts.load("600 30px Outfit")]).catch(()=>{});const S=GB.state(),R=S.round,c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
  await avatarC(x,m,140,290,68);x.fillStyle="#f4f4f5";fit(x,m.name,780,0,76);x.fillText(m.name,232,285);x.fillStyle="#8b8b92";x.font=F(600,32);x.fillText(`🔥 ${GB.streak(m)}-day streak · best ${GB.best(m)}`,232,334);
  card(x,72,400,936,620);const p=GB.avg(m);
- const t0=performance.now();ringC(x,540,690,215,58,p,p>=100?"#2ee88a":m.color);x.fillStyle="#f4f4f5";x.font=F(800,150);x.textAlign="center";x.fillText(p+"%",540,735);x.fillStyle="#8b8b92";x.font=F(600,34);x.fillText("rules followed",540,790);x.textAlign="left";
+ const t0=performance.now();ringC(x,540,690,215,58,p,p>=100?"#2ee88a":m.color);x.fillStyle="#f4f4f5";x.textAlign="center";fit(x,p+"%",300,0,150);x.fillText(p+"%",540,735);x.fillStyle="#8b8b92";x.font=F(600,34);x.fillText("rules followed",540,790);x.textAlign="left";
  const v=GB.pnl(m),rc=GB.rec(m),tiles=[["P&L",GB.money(v),v>=0?"#2ee88a":"#ff4d5e"],["W–L",`${rc.w}–${rc.l}`,"#f4f4f5"],["Win rate",GB.winRate(m)+"%","#f4f4f5"]];
  tiles.forEach(([l,val,col],i)=>{const a=72+i*320;card(x,a,1050,296,190);x.fillStyle="#8b8b92";x.font=F(600,30);x.fillText(l,a+34,1108);x.fillStyle=col;fit(x,val,236,0,64);x.fillText(val,a+34,1196)});
  card(x,72,1270,936,300);x.fillStyle="#f4f4f5";x.font=F(700,34);x.fillText("This round",116,1330);
@@ -376,15 +386,15 @@ GB.recap=async m=>{await document.fonts.load("800 80px Outfit");await document.f
  card(x,72,1600,936,210);x.fillStyle="#f4f4f5";x.font=F(700,34);x.fillText("Running P&L",116,1660);const cum=GB.cum(m),lo=Math.min(0,...cum),hi=Math.max(0,...cum),gx=116,gy=1690,gw=848,gh=96,py=vv=>gy+gh-(vv-lo)/((hi-lo)||1)*gh;
  if(cum.length){const src=cum.length>1?cum:[0,cum[0]];const pts=src.map((vv,i)=>[gx+i/(src.length-1)*gw,py(vv)]);const col=v>=0?"#2ee88a":"#ff4d5e";const gr=x.createLinearGradient(0,gy,0,gy+gh);gr.addColorStop(0,col+"55");gr.addColorStop(1,col+"00");x.beginPath();pts.forEach((q,i)=>{if(!i)return x.moveTo(q[0],q[1]);const a=pts[i-1],mx=(a[0]+q[0])/2;x.bezierCurveTo(mx,a[1],mx,q[1],q[0],q[1])});x.lineTo(gx+gw,gy+gh);x.lineTo(gx,gy+gh);x.closePath();x.fillStyle=gr;x.fill();x.beginPath();pts.forEach((q,i)=>{if(!i)return x.moveTo(q[0],q[1]);const a=pts[i-1],mx=(a[0]+q[0])/2;x.bezierCurveTo(mx,a[1],mx,q[1],q[0],q[1])});x.strokeStyle=col;x.lineWidth=7;x.stroke()}
  foot(x);return c.toDataURL("image/png")};
-GB.groupRecap=async()=>{await document.fonts.load("800 80px Outfit");await document.fonts.load("600 30px Outfit");const S=GB.state(),R=S.round,ms=[...S.members].sort((a,b)=>GB.avg(b)-GB.avg(a)).slice(0,8),c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
+GB.groupRecap=async()=>{await Promise.all([document.fonts.load("800 80px Outfit"),document.fonts.load("600 30px Outfit")]).catch(()=>{});const S=GB.state(),R=S.round,ms=[...S.members].sort((a,b)=>GB.avg(b)-GB.avg(a)).slice(0,8),c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
  x.fillStyle="#f4f4f5";x.font=F(800,96);x.fillText("Crew recap",72,290);x.fillStyle="#8b8b92";x.font=F(600,34);x.fillText(`${S.members.length} traders · day ${R.day} of ${R.length}`,72,346);
  const all=S.members,done=all.filter(m=>m.today.done.length).length,perf=all.filter(m=>GB.pct(m)===100).length,avgR=Math.round(all.reduce((a,m)=>a+GB.avg(m),0)/(all.length||1)),crew=all.reduce((a,m)=>a+GB.pnl(m),0),tw=all.reduce((a,m)=>a+GB.rec(m).w,0),tl=all.reduce((a,m)=>a+GB.rec(m).l,0);
  card(x,72,400,936,380);ringC(x,250,590,140,34,avgR,"#6b6b72");ringC(x,250,590,96,34,done/(all.length||1)*100,"#f4f4f5");ringC(x,250,590,52,34,perf/(all.length||1)*100,"#2ee88a");
  [["#6b6b72","Avg rules followed",avgR+"%"],["#f4f4f5","Checked in today",`${done}/${all.length}`],["#2ee88a","Perfect days today",perf]].forEach(([col,l,v],i)=>{const y=492+i*100;x.fillStyle=col;x.beginPath();x.arc(452,y-12,10,0,Math.PI*2);x.fill();x.fillStyle="#8b8b92";x.font=F(600,28);x.fillText(l,476,y-2);x.fillStyle="#f4f4f5";x.font=F(800,48);x.fillText(String(v),476,y+50)});
- card(x,72,810,936,180);x.fillStyle="#8b8b92";x.font=F(600,30);x.fillText("Crew P&L this round",116,870);x.fillStyle=crew>=0?"#2ee88a":"#ff4d5e";x.font=F(800,64);x.fillText(GB.money(crew),116,948);x.fillStyle="#8b8b92";x.font=F(600,30);x.textAlign="right";x.fillText(`${tw}W · ${tl}L`,964,940);x.textAlign="left";
+ card(x,72,810,936,180);x.fillStyle="#8b8b92";x.font=F(600,30);x.fillText("Crew P&L this round",116,870);x.fillStyle=crew>=0?"#2ee88a":"#ff4d5e";fit(x,GB.money(crew),620,0,64);x.fillText(GB.money(crew),116,948);x.fillStyle="#8b8b92";x.font=F(600,30);x.textAlign="right";x.fillText(`${tw}W · ${tl}L`,964,940);x.textAlign="left";
  const top0=1020,h=Math.min(120,(1800-top0-40)/Math.max(1,ms.length));card(x,72,top0,936,h*ms.length+40);
  for(let i=0;i<ms.length;i++){const m=ms[i],y=top0+20+i*h,cy=y+h/2;if(i){x.fillStyle="#1c1c1f";x.fillRect(116,y,848,2)}await avatarC(x,m,150,cy,h*.3);x.fillStyle="#f4f4f5";fit(x,m.name,330,0,40);x.fillText(m.name,206,cy-2);x.fillStyle="#8b8b92";x.font=F(600,26);x.fillText(`🔥 ${GB.streak(m)}  ·  ${GB.rec(m).w}W ${GB.rec(m).l}L`,206,cy+36);
-  const p=GB.avg(m);ringC(x,640,cy,h*.3,12,p,m.color);x.fillStyle="#f4f4f5";x.font=F(800,26);x.textAlign="center";x.fillText(p+"%",640,cy+9);const v=GB.pnl(m);x.textAlign="right";x.fillStyle=v>=0?"#2ee88a":"#ff4d5e";x.font=F(800,42);x.fillText(GB.money(v),964,cy+14);x.textAlign="left"}
+  const p=GB.avg(m);ringC(x,640,cy,h*.3,12,p,m.color);x.fillStyle="#f4f4f5";x.textAlign="center";{let s=26;x.font=F(800,s);while(x.measureText(p+"%").width>h*.44&&s>12){s-=2;x.font=F(800,s)}}x.fillText(p+"%",640,cy+9);const v=GB.pnl(m);x.textAlign="right";x.fillStyle=v>=0?"#2ee88a":"#ff4d5e";fit(x,GB.money(v),250,0,42);x.fillText(GB.money(v),964,cy+14);x.textAlign="left"}
  foot(x);return c.toDataURL("image/png")};
 GB.start(render);
 }
