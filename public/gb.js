@@ -243,7 +243,10 @@
   };
   GB.deleteTrade = async (id) => {
     const me = GB.me(); const i = me.trades.findIndex((t) => t.id === id); if (i < 0) return;
-    if (!GB.demo) await api("trade/delete", { id });
+    let gone = [];
+    if (!GB.demo) gone = (await api("trade/delete", { id })).proofs || [];
+    else { const tt = me.trades[i]; gone = S.proofs.filter((p) => p.userId === me.id && (tt.img ? p.url === tt.img : Math.abs(p.at - tt.at) < 60000)).map((p) => p.id); }
+    S.proofs = S.proofs.filter((p) => !gone.includes(p.id));
     const [t] = me.trades.splice(i, 1); const r = me.record; if (r) t.result === "win" ? r.w-- : t.result === "loss" ? r.l-- : r.be--;
     render(S);
   };
@@ -281,7 +284,15 @@
   mWrap.addEventListener("click", (e) => { if (e.target === mWrap) closeModal(); });
   addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); drawer.close(); } });
   GB.modal = modal; GB.closeModal = closeModal;
-  GB.lightbox = (pid) => { const p = S.proofs.find((x) => x.id === pid), m = GB.byId(p.userId) || { name: "?", color: "#888" }; modal(`<img class="gb-big" src="${esc(p.url)}" alt="${esc(p.caption || "Proof")}"><p><b style="color:${m.color}">${esc(m.name)}</b> <span class="gb-mut">· ${GB.ago(p.at)} ago</span></p><p>${esc(p.caption)}</p>`); };
+  GB.lightbox = (pid) => { const p = S.proofs.find((x) => x.id === pid), m = GB.byId(p.userId) || { name: "?", color: "#888" }; modal(`<img class="gb-big" src="${esc(p.url)}" alt="${esc(p.caption || "Proof")}"><p><b style="color:${m.color}">${esc(m.name)}</b> <span class="gb-mut">· ${GB.ago(p.at)} ago</span></p><p>${esc(p.caption)}</p>${GB.me() && GB.me().id === p.userId ? `<button class="gb-btn gb-ghost gb-wide" id="gbDelProof">🗑 Delete this photo</button>` : ""}`);
+    const del = document.getElementById("gbDelProof");
+    del && (del.onclick = async () => {
+      if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Tap again to delete it"; return; }
+      del.disabled = true;
+      try { if (!GB.demo) await api("proof/delete", { id: pid }); S.proofs = S.proofs.filter((x) => x.id !== pid); GB.me().trades.forEach((t) => { if (t.img === p.url) t.img = null; }); closeModal(); render(S); GB.toast("Photo deleted."); }
+      catch (e) { del.disabled = false; GB.toast(e.message, true); }
+    });
+  };
 
   // ---------- "My profile" drawer ----------
   const drawer = (() => {
