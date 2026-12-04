@@ -25,7 +25,7 @@
       step = "token";
       const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
       if (!r.key) throw new Error(r.error || "login failed");
-      keep(r.key);
+      session = r.key; // only for this Activity session; never saved, so each Discord account is itself
       step = "authenticate";
       await sdk.commands.authenticate({ access_token: r.access_token });
       clog("ok", "logged in");
@@ -109,12 +109,8 @@
   }
   GB.start = async (fn) => {
     render = fn;
-    if (GB.inDiscord) {
-      // Already logged in on this device? Skip Discord's login step.
-      let ok = false;
-      if (session) { try { const j = await (await fetch("api/state", { headers: hdr() })).json(); ok = !!j.me; } catch (e) {} }
-      if (!ok) await discordLogin();
-    }
+    // Inside Discord, always ask Discord who's logged in (silent after the first approval), so switching accounts works.
+    if (GB.inDiscord) { session = null; await discordLogin(); }
     const q = new URLSearchParams(location.search);
     if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname); }
     if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname); }
