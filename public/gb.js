@@ -192,6 +192,9 @@
   // ---------- modal ----------
   const mWrap = document.createElement("div"); mWrap.className = "gb-ov"; mWrap.innerHTML = `<div class="gb-md" role="dialog" aria-modal="true"></div>`;
   document.addEventListener("DOMContentLoaded", () => document.body.append(mWrap));
+  GB.modal = (html) => modal(html);
+  // Open a link in the phone's browser (inside Discord) or a new tab.
+  GB.openExternal = async (url) => { if (GB.inDiscord) { const { sdk } = await getSdk(); return sdk.commands.openExternalLink({ url }); } window.open(url, "_blank"); };
   function modal(html) { mWrap.firstChild.innerHTML = `<button class="gb-x" aria-label="Close">×</button>` + html; mWrap.classList.add("on"); mWrap.querySelector(".gb-x").onclick = closeModal; }
   function closeModal() { mWrap.classList.remove("on"); }
   mWrap.addEventListener("click", (e) => { if (e.target === mWrap) closeModal(); });

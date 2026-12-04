@@ -56,3 +56,14 @@
 .gb-attach:hover,.gb-attach.hov{border-color:var(--d-acc)}.gb-attach img{height:56px;border-radius:8px}.gb-attach button{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;border:1px solid var(--d-line);background:var(--d-card);color:var(--d-ink);cursor:pointer}
 
 .gb-tr:has(button + button){grid-template-columns:minmax(0,1fr) auto 36px 36px}
+
+/* P&L card style picker */
+.gbc-prev{display:grid;place-items:center;margin-top:14px;min-height:120px}
+.gbc-prev img,.gbc-prev canvas{width:min(300px,100%);height:auto;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.gbc-styles{display:flex;gap:10px;overflow-x:auto;padding:14px 2px 6px;margin:6px 0 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.gbc-chip{position:relative;flex:none;width:76px;display:grid;gap:5px;justify-items:center;scroll-snap-align:start;background:none;border:0;padding:0;color:inherit;cursor:pointer;font:inherit}
+.gbc-chip canvas{width:76px;height:95px;border-radius:12px;border:2px solid transparent;transition:transform .2s,border-color .2s}
+.gbc-chip span{font-size:11px;font-weight:700;opacity:.75;white-space:nowrap;max-width:76px;overflow:hidden;text-overflow:ellipsis}
+.gbc-chip i{position:absolute;top:4px;right:6px;font-style:normal;font-size:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 4px}
+.gbc-chip.on canvas{border-color:#f4f4f5;transform:translateY(-3px)}
+.gbc-chip.on span{opacity:1}
