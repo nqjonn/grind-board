@@ -10,7 +10,7 @@
 </style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="gb.css?v=18">
+<link rel="stylesheet" href="gb.css?v=19">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -88,10 +88,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 @keyframes slide{from{opacity:0;transform:translateX(16px)}}
 .ring-bg{fill:none;stroke-width:12}.ring-fg{fill:none;stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset 1.6s cubic-bezier(.2,.9,.25,1)}
 </style>
+<div class="tape" id="tape" hidden aria-label="Latest trades"><div class="tape-in" id="tapeIn"></div></div>
 <header class="wrap head">
   <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Grind Board</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#5c5c62" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
-    <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
+    <div class="track" id="track"></div><div class="mkt" id="mkt" aria-live="off"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
   <div class="t rv" style="transition-delay:.16s"><h3 style="font-size:18px;margin-bottom:6px">Live</h3><div class="feedt" id="feed"></div></div>
 </header>
@@ -268,14 +269,14 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
 
-<script src="gb.js?v=12"></script>
+<script src="gb.js?v=13"></script>
 <script src="gb-cards.js?v=19"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
 GB.recapTheme={bg:"#000000",ink:"#f4f4f5",mut:"#8b8b92",acc:"#f4f4f5",good:"#2ee88a",bad:"#ff4d5e",part:"#f5a524",emp:"#ffffff",head:"Outfit",body:"Outfit",panel:"#ffffff",decor:x=>{const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle=g;x.fillRect(0,0,1080,24)}};
 const ring=(r,p,col,w=12)=>{const C=2*Math.PI*r;return `<circle class="ring-bg" cx="85" cy="85" r="${r}" stroke="#1c1c1f" stroke-width="${w}"/><circle class="ring-fg" cx="85" cy="85" r="${r}" stroke="${col}" stroke-width="${w}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-o="${C*(1-p/100)}"${p>=100?' class="ring-fg done"':''}/>`};
-function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");const R=S.round,ms=S.members,me=GB.me();
+function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");drawTape();const R=S.round,ms=S.members,me=GB.me();
  $("rnd").textContent=`Round ${R.number} · check-in ${S.checkinTime||"3:30 PM CT"}`;GB.count($("dn"),R.day);$("dl").textContent=R.length;
  $("track").innerHTML=Array.from({length:R.length},(_,i)=>`<i class="${i<R.day-1?'on':i===R.day-1?'now':''}"></i>`).join("");
  $("me").className="pb"+(me?"":" lo");$("me").innerHTML=me?`${GB.avatar(me,32)}${E(me.name)}`:"Log in";$("me").onclick=GB.openProfile;
@@ -284,9 +285,9 @@ function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");const R=S.round
  $("stk").innerHTML=C(64,done/(ms.length||1)*100,"#f4f4f5")+C(46,perf/(ms.length||1)*100,"#2ee88a")+C(28,avgP,"#6b6b72");
  $("stl").innerHTML=[["#f4f4f5","Checked in",`${done}/${ms.length}`],["#2ee88a","Perfect days",perf],["#6b6b72","Avg rules",avgP+"%"]].map(([c,l,v])=>`<li><span class="sm mut"><span style="color:${c}">●</span> ${l}</span><b>${v}</b></li>`).join("");
  $("feed").innerHTML=S.feed.slice(0,4).map((f,i)=>{const m=GB.byId(f.userId);return m?`<div class="fi" style="animation-delay:${i*.08}s">${GB.avatar(m,28)}<span><b>${E(m.name)}</b> ${E(f.text)}</span><span class="mut" style="margin-left:auto;font-size:12px">${GB.ago(f.at)}</span></div>`:""}).join("")||`<p class="mut sm">Nothing yet today.</p>`;
- $("tiles").innerHTML=GB.ranked().map((m,i)=>{const p=GB.pct(m),r=m.today.result;return `<button class="t mt rv" style="--c:${m.color};transition-delay:${i*.07}s" data-id="${E(m.id)}"><div class="tp">${GB.avatar(m,40)}<div><h3>${E(m.name)}</h3><span class="mut sm">${m.today.done.length} of ${m.rules.length} rules</span></div></div>
+ $("tiles").innerHTML=GB.ranked().map((m,i)=>{const p=GB.pct(m),r=m.today.result;return `<button class="t mt rv" style="--c:${m.color};transition-delay:${i*.07}s" data-id="${E(m.id)}"><div class="tp">${GB.avatar(m,40)}<div><h3>${E(m.name)}${GB.flame(m)}</h3><span class="mut sm">${m.today.done.length} of ${m.rules.length} rules</span>${GB.badgeRow(m)}</div></div>
    <div class="rw"><svg viewBox="0 0 170 170">${ring(72,p,p>=100?"#2ee88a":m.color,16)}</svg><div class="c"><span><b data-n="${p}">0</b><span class="mut" style="font-weight:700">%</span></span></div></div>
-   <div class="chips">${p===100?'<span class="chip win">✓ Ring closed</span>':""}<span class="chip fire">🔥 ${GB.streak(m)} day${GB.streak(m)===1?"":"s"}</span>${r==="win"||r==="loss"?`<span class="chip ${r}">${r==="win"?"Win":"Loss"}${m.today.pnl?" "+E(m.today.pnl):""}</span>`:r?`<span class="chip">${r==="be"?"Break-even":"No trades"}</span>`:""}</div>
+   <div class="chips">${p===100?'<span class="chip win">✓ Ring closed</span>':""}${r==="win"||r==="loss"?`<span class="chip ${r}">${r==="win"?"Win":"Loss"}${m.today.pnl?" "+E(m.today.pnl):""}</span>`:r?`<span class="chip">${r==="be"?"Break-even":"No trades"}</span>`:""}</div>
    </button>`}).join("");
  document.querySelectorAll(".mt").forEach(t=>{t.onclick=()=>GB.showPerson(t.dataset.id);GB.onView(t,el=>{el.querySelectorAll(".ring-fg").forEach(c=>c.style.strokeDashoffset=c.dataset.o);const n=el.querySelector("[data-n]");GB.count(n,+n.dataset.n)})});
  GB.onView($("stk").closest(".t"),el=>el.querySelectorAll(".ring-fg").forEach(c=>c.style.strokeDashoffset=c.dataset.o));
@@ -323,6 +324,18 @@ function drawPnl(){const ms=S.members,all=ms.map(AT),crew=all.reduce((a,x)=>a+x.
  $("plist").innerHTML=bp.map(([m,x])=>`<div class="prow" data-id="${E(m.id)}">${GB.avatar(m,40)}<div><div style="display:flex;justify-content:space-between;gap:8px"><b>${E(m.name)}</b><span class="wl">${x.w}W · ${x.l}L · ${x.rate}%</span></div><div class="pbar"><i data-w="${Math.abs(x.pnl)/mx*100}" style="background:${x.pnl>=0?'var(--g)':'var(--r)'}"></i></div></div><span class="pv ${x.pnl>=0?'up':'dn'}">${GB.money(x.pnl)}</span></div>`).join("");
  document.querySelectorAll(".prow").forEach(r=>r.onclick=()=>GB.showPerson(r.dataset.id));
  GB.onView($("plist"),el=>el.querySelectorAll("[data-w]").forEach(b=>b.style.width=b.dataset.w+"%"))}
+function pat(me){const p=GB.patterns(me.trades||[]);
+ if(p.n<3)return `<div class="t pat"><span class="l">Trade patterns</span><p class="mut sm" style="margin:6px 0 0">Grade your trades when you log them. After ${3-p.n} more graded trade${3-p.n===1?"":"s"}, this shows what your A trades and your tilted trades have in common.</p></div>`;
+ return `<div class="t pat"><span class="l">Trade patterns · ${p.n} graded</span>${p.out.length?p.out.map(o=>`<p class="${o.up?"pu":"pd"}">${o.t}</p>`).join(""):`<p class="mut sm">Keep grading. Patterns show up after a few more trades.</p>`}</div>`}
+let tapeKey="";
+function drawTape(){const el=$("tape"),items=GB.tape();if(!items.length){el.hidden=true;return}
+ const k=items.map(x=>x.t.id).join();if(k===tapeKey)return;tapeKey=k;el.hidden=false;
+ const one=items.map(({m,t})=>{const v=t.pnlNum,c=t.result==="win"?"up":t.result==="loss"?"dn":"be",a=t.result==="win"?"▲":t.result==="loss"?"▼":"●";return `<span class="ti"><b>${E(m.name)}</b><em class="${c}">${v!=null?GB.money(v):t.result==="win"?"WIN":t.result==="loss"?"LOSS":"BE"} ${a}</em><span>${E(t.title||"")}</span></span>`}).join("");
+ const inn=$("tapeIn");inn.innerHTML=one+one;inn.style.animationDuration=Math.max(18,items.length*4.5)+"s"}
+function tickMkt(){const k=GB.market(),el=$("mkt");if(!el)return;
+ const L={open:["Market open","closes in"],pre:["Pre-market","NY open in"],closed:["Market closed","NY open in"]}[k.state];
+ el.className="mkt "+k.state;el.innerHTML=`<span class="mk-st"><i></i>${L[0]}</span><span class="mk-cd"><small>${L[1]}</small>${GB.hms(k.left)}</span>`}
+tickMkt();setInterval(tickMkt,1000);
 function drawStats(){const me=GB.me(),R=S.round;
  if(!me){$("statsSub").textContent="Log in to see your numbers";$("statsBody").innerHTML=`<div class="t lgin"><span class="mut">Log in with Discord to see your stats for this round and all time.</span><button class="ab" id="stLog">Log in</button></div>`;$("stLog").onclick=GB.openProfile;return}
  const x=AT(me),since=me.allTime?.since;
@@ -330,7 +343,7 @@ function drawStats(){const me=GB.me(),R=S.round;
  const cards=[["W–L",`${x.w}–${x.l}`,`${x.rate}% win rate`],["Rules followed",x.rules+"%","avg per day"],["Perfect days",x.perfect,`of ${x.days}`],["Best streak","🔥 "+x.best,"days in a row"]];
  $("statsBody").innerHTML=`<div class="stats"><div class="t st big ${x.pnl<0?"neg":""} flip"><span class="l">${RANGE==="all"?"All-time P&amp;L":"P&amp;L this round"}</span><span class="v" id="stBig">$0</span><span class="s">${RANGE==="all"?"every trade you've logged":"resets every "+R.length+" days"}${x.bestDay?" · best day "+x.bestDay:""}</span></div>`+
   cards.map(([l,v,s],i)=>`<div class="t st flip" style="animation-delay:${.06*(i+1)}s"><span class="l">${l}</span><span class="v">${v}</span><span class="s">${s}</span></div>`).join("")+`</div>`+
-  (RANGE==="all"&&x.rounds.length?`<div class="rounds">${x.rounds.map(r=>`<span>Round ${r.number}${r.number===R.number?" (now)":""} · <b class="${r.pnl>=0?"up":"dn"}">${GB.money(r.pnl)}</b> · ${r.rules}% rules</span>`).join("")}</div>`:"");
+  pat(me)+(RANGE==="all"&&x.rounds.length?`<div class="rounds">${x.rounds.map(r=>`<span>Round ${r.number}${r.number===R.number?" (now)":""} · <b class="${r.pnl>=0?"up":"dn"}">${GB.money(r.pnl)}</b> · ${r.rules}% rules</span>`).join("")}</div>`:"");
  fitEl($("stBig"),GB.money(x.pnl));document.querySelectorAll("#statsBody .st:not(.big) .v").forEach(v=>fitEl(v,v.textContent));GB.count($("stBig"),x.pnl,v=>GB.money(v))}
 document.querySelectorAll(".seg").forEach(sg=>sg.onclick=e=>{const b=e.target.closest("button");if(!b)return;RANGE=b.dataset.r;
  document.querySelectorAll(".seg").forEach(s=>{s.classList.toggle("all",RANGE==="all");s.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.r===RANGE))});drawPnl();drawStats()});
