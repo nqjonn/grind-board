@@ -48,8 +48,12 @@ h2{font-size:clamp(40px,6vw,72px);margin:12px 0 14px}
 .f .ic{font-size:30px}.f h3{font-size:21px;margin:14px 0 8px}.f p{color:#a1a1aa;line-height:1.5;font-size:15px}
 .f.wide{grid-column:span 2}.f.big{grid-column:span 2;background:#16c172;border-color:#16c172;color:#fff}.f.big p{color:rgba(255,255,255,.85)}
 .f.big .num{font-family:Anton,Impact;font-size:clamp(64px,9vw,110px);line-height:1;margin-top:10px}
-.slides{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:38px;padding-bottom:12px}
-.slides img{flex:none;width:min(560px,86vw);border-radius:20px;border:1px solid #1c1c20;scroll-snap-align:start}
+.slides{position:relative;width:100vw;left:50%;transform:translateX(-50%);overflow:hidden;margin-top:38px;padding:14px 0 30px;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.track{display:flex;gap:16px;width:max-content;animation:slideLoop 60s linear infinite}
+.slides:hover .track{animation-play-state:paused}
+@keyframes slideLoop{to{transform:translateX(calc(-50% - 8px))}}
+@media (prefers-reduced-motion:reduce){.track{animation-duration:180s}}
+.slides img{flex:none;width:min(560px,80vw);border-radius:20px;border:1px solid #1c1c20}
 .dc{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:38px}
 .dcol{background:#313338;border-radius:18px;overflow:hidden;border:1px solid #26272b;font-family:"gg sans","Noto Sans",system-ui,sans-serif}
 .dhead{display:flex;align-items:center;gap:6px;padding:13px 16px;border-bottom:1px solid #26272b;color:#f2f3f5;font-weight:700;font-size:15px}.dhead b{color:#80848e;font-size:20px;font-weight:500}
@@ -150,7 +154,7 @@ footer{padding:50px 0 60px;text-align:center;color:#52525b;font-size:14px}
 </div></div></section>
 <section><div class="w">
 <span class="kick">The guide your members get</span><h2 class="an">Simple for <span class="g">everyone.</span></h2>
-<div class="slides"><img src="/welcome/grind-board-1.png" alt="How it works, step 1" loading="lazy"><img src="/welcome/grind-board-2.png" alt="How it works, step 2" loading="lazy"><img src="/welcome/grind-board-3.png" alt="How it works, step 3" loading="lazy"><img src="/welcome/grind-board-4.png" alt="How it works, step 4" loading="lazy"><img src="/welcome/grind-board-5.png" alt="How it works, step 5" loading="lazy"></div>
+<div class="slides"><div class="track"><img class="tlt" src="/welcome/grind-board-1.png" alt="How it works, step 1"><img class="tlt" src="/welcome/grind-board-2.png" alt="How it works, step 2"><img class="tlt" src="/welcome/grind-board-3.png" alt="How it works, step 3"><img class="tlt" src="/welcome/grind-board-4.png" alt="How it works, step 4"><img class="tlt" src="/welcome/grind-board-5.png" alt="How it works, step 5"><img class="tlt" src="/welcome/grind-board-1.png" aria-hidden="true" alt="How it works, step 1"><img class="tlt" src="/welcome/grind-board-2.png" aria-hidden="true" alt="How it works, step 2"><img class="tlt" src="/welcome/grind-board-3.png" aria-hidden="true" alt="How it works, step 3"><img class="tlt" src="/welcome/grind-board-4.png" aria-hidden="true" alt="How it works, step 4"><img class="tlt" src="/welcome/grind-board-5.png" aria-hidden="true" alt="How it works, step 5"></div></div>
 <div class="final rv"><h2 class="an">Ready to <span class="g">grind?</span></h2><p class="sub" style="margin:0 auto 26px">Add it to your server and run <b>/setup</b>.</p><a class="add big" href="https://discord.com/oauth2/authorize?client_id=1578229429765669006&permissions=268561424&scope=bot%20applications.commands"><svg viewBox="0 0 24 24"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.5 19.5 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4-2 1 1.3 2a19.6 19.6 0 0 0 6-3c.5-5.1-.9-9.6-3.6-13.6zM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>Add to Discord</a></div>
 </div></section>
 <footer>Grind Board · Made by @NqJonn</footer>
