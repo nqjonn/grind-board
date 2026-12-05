@@ -195,7 +195,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .cd .ofl{display:flex;flex-direction:column;gap:2px;font-size:16px;line-height:1}.cd .ofl span{font-size:10px;font-weight:700;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .track i.off{opacity:.35}
 .offc{display:grid;place-items:center;font-size:40px;line-height:1}.offc small{font-size:13px;font-weight:700;color:var(--mut);margin-top:6px}
-.fin-off h2{font-size:clamp(22px,3vw,30px)}.fin-off .fin-more{width:auto;flex:none;padding:0 18px;margin:0}
+.offb{font-size:18px!important}.fin-off h2{font-size:clamp(22px,3vw,30px)}.fin-off .fin-more{width:auto;flex:none;padding:0 18px;margin:0}
 .cd .g{font-size:18px;font-weight:800;line-height:1}
 .cd .g.full{color:var(--g)}.cd .g.miss{color:#5c5c62}
 .cd .p{display:block;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cd .nn{display:none}
@@ -292,6 +292,7 @@ function render(st){S=st;if(st.server)$("srvName").textContent=st.server.name;S.
  const C=(r,p,col)=>{const c=2*Math.PI*r;return `<circle cx="75" cy="75" r="${r}" fill="none" stroke="#1c1c1f" stroke-width="14"/><circle class="ring-fg" cx="75" cy="75" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-o="${c*(1-p/100)}" transform="rotate(-90 75 75)"/>`};
  $("stk").innerHTML=C(64,done/(ms.length||1)*100,"#f4f4f5")+C(46,perf/(ms.length||1)*100,"#2ee88a")+C(28,avgP,"#6b6b72");
  $("stl").innerHTML=[["#f4f4f5","Checked in",`${done}/${ms.length}`],["#2ee88a","Perfect days",perf],["#6b6b72","Avg rules",avgP+"%"]].map(([c,l,v])=>`<li><span class="sm mut"><span style="color:${c}">●</span> ${l}</span><b>${v}</b></li>`).join("");
+ const offNow=(R.off||[])[R.day-1];if(offNow){const nx=GB.nextOn();$("stk").innerHTML=C(64,0,"#f4f4f5")+C(46,0,"#2ee88a")+C(28,0,"#6b6b72")+`<text x="75" y="88" text-anchor="middle" font-size="36">🌴</text>`;$("stl").innerHTML=`<li><span class="sm mut">${offNow==="Weekend"?"Weekend":E(offNow)}</span><b>Day off</b></li>${nx?`<li><span class="sm mut">Back on</span><b class="offb">${nx}</b></li>`:""}`}
  $("feed").innerHTML=S.feed.slice(0,4).map((f,i)=>{const m=GB.byId(f.userId);return m?`<div class="fi" style="animation-delay:${i*.08}s">${GB.avatar(m,28)}<span><b>${E(m.name)}</b> ${E(f.text)}</span><span class="mut" style="margin-left:auto;font-size:12px">${GB.ago(f.at)}</span></div>`:""}).join("")||`<p class="mut sm">Nothing yet today.</p>`;
  $("tiles").innerHTML=GB.ranked().map((m,i)=>{const p=GB.pct(m),r=m.today.result;return `<button class="t mt rv" style="--c:${m.color};transition-delay:${i*.07}s" data-id="${E(m.id)}"><div class="tp">${GB.avatar(m,40)}<div><h3>${E(m.name)}${GB.flame(m)}</h3><span class="mut sm">${m.today.done.length} of ${m.rules.length} rules</span>${GB.badgeRow(m)}</div></div>
    ${GB.offToday(m)?`<div class="rw"><svg viewBox="0 0 170 170">${ring(72,0,m.color,16)}</svg><div class="c"><span class="offc">🌴<small>${GB.offToday(m)==="Skip day"?"Skip day":"Day off"}</small></span></div></div>`:`<div class="rw"><svg viewBox="0 0 170 170">${ring(72,p,p>=100?"#2ee88a":m.color,16)}</svg><div class="c"><span><b data-n="${p}">0</b><span class="mut" style="font-weight:700">%</span></span></div></div>`}
