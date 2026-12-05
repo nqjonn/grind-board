@@ -245,7 +245,36 @@
     return frames;
   }
   // Your clip becomes a 5-second 1080x1920 file on the phone (full story quality, plays everywhere). Short clips loop.
-  async function shrinkClip(file, onProgress) {
+  // Pick which part of a video to use (up to 5 seconds). Resolves {start, len}, or null if they cancel.
+  function trimVideo(file) {
+    return new Promise(async (resolve) => {
+      const url = URL.createObjectURL(file);
+      let v; try { v = await prepVideo(url); } catch (e) { URL.revokeObjectURL(url); return resolve({ start: 0, len: DUR }); }
+      const dur = v.duration || 0;
+      if (!isFinite(dur) || dur <= 1.5) { v.pause(); v.remove(); URL.revokeObjectURL(url); return resolve({ start: 0, len: Math.min(DUR, dur || DUR) }); }
+      v.pause(); v.remove();
+      let len = Math.min(DUR, dur), start = 0;
+      const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+      const w = document.createElement("div"); w.className = "gb-ov";
+      w.innerHTML = `<div class="gb-ovin" role="dialog" aria-label="Trim your video"><h3 class="gb-h">Trim your video</h3><p class="gb-mut gb-sm">Slide to pick the part you want. Cards use up to 5 seconds.</p>
+        <video class="gb-trimv" src="${url}" muted playsinline autoplay></video>
+        <div class="gb-trim"><div class="gb-trimbar"><i class="win"></i><b class="ph"></b></div><input type="range" min="0" max="${Math.max(0, dur - len).toFixed(2)}" step="0.05" value="0" aria-label="Start time"></div>
+        <div class="gb-trimrow"><span class="gb-trimt"></span><div class="gb-trimlen" role="group" aria-label="Length">${[2, 3, 4, 5].filter((n) => n <= Math.ceil(dur)).map((n) => `<button data-l="${n}" class="${Math.min(n, dur) === len ? "on" : ""}">${n}s</button>`).join("")}</div></div>
+        <div class="gb-ovbtns"><button class="gb-btn gb-ghost" data-x="no">Cancel</button><button class="gb-btn" data-x="ok">Use this part</button></div></div>`;
+      document.body.append(w); requestAnimationFrame(() => w.classList.add("on"));
+      const pv = w.querySelector("video"), rg = w.querySelector('input[type=range]'), win = w.querySelector(".win"), ph = w.querySelector(".ph"), tt = w.querySelector(".gb-trimt");
+      const show = () => { win.style.left = (start / dur) * 100 + "%"; win.style.width = (len / dur) * 100 + "%"; tt.textContent = `${fmt(start)} – ${fmt(start + len)}`; };
+      const seek = () => { try { pv.currentTime = start; pv.play().catch(() => {}); } catch (e) {} };
+      let raf = 0; const tick = () => { if (pv.currentTime >= start + len || pv.currentTime < start - 0.3) { pv.currentTime = start; } ph.style.left = (pv.currentTime / dur) * 100 + "%"; raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick);
+      rg.oninput = () => { start = +rg.value; show(); seek(); };
+      w.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { len = Math.min(+b.dataset.l, dur); rg.max = Math.max(0, dur - len).toFixed(2); start = Math.min(start, +rg.max); rg.value = start; w.querySelectorAll("[data-l]").forEach((x) => x.classList.toggle("on", x === b)); show(); seek(); }));
+      const end = (val) => { cancelAnimationFrame(raf); pv.pause(); w.classList.remove("on"); setTimeout(() => { w.remove(); URL.revokeObjectURL(url); }, 200); resolve(val); };
+      w.querySelector('[data-x="no"]').onclick = () => end(null);
+      w.querySelector('[data-x="ok"]').onclick = () => end({ start, len });
+      show(); seek();
+    });
+  }
+  async function shrinkClip(file, onProgress, cut = { start: 0, len: DUR }) {
     let drawFrame, cleanup = () => {};
     if (file.type === "image/gif") {
       let frames = [];
@@ -260,8 +289,8 @@
       cleanup = () => frames.forEach((f) => f.img.close && f.img.close());
     } else {
       const url = URL.createObjectURL(file), v = await prepVideo(url);
-      v.currentTime = 0; await v.play().catch(() => {});
-      drawFrame = (x) => { const f = vidFrame(v); if (f) coverDraw(x, f, 0, 0, 1080, 1920); };
+      v.currentTime = cut.start; await new Promise((r) => { const ok = () => { v.removeEventListener("seeked", ok); r(); }; v.addEventListener("seeked", ok); setTimeout(ok, 800); }); await v.play().catch(() => {});
+      drawFrame = (x) => { if (v.currentTime >= cut.start + cut.len) v.currentTime = cut.start; const f = vidFrame(v); if (f) coverDraw(x, f, 0, 0, 1080, 1920); };
       cleanup = () => { v.pause(); v.remove(); URL.revokeObjectURL(url); };
     }
     if (!pickMime()) { cleanup(); return file.size < 19e6 && /video\/(mp4|webm)/.test(file.type) ? file : null; }
@@ -331,17 +360,19 @@
     document.getElementById("gbcFile").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       if (f.type === "image/gif") { e.target.value = ""; return useClip(f); }
-      const im = await loadImg(URL.createObjectURL(f)); if (!im) return GB.toast("Couldn't read that image.", true);
-      const sc = Math.min(1, 1920 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
-      const data = cv.toDataURL("image/jpeg", 0.9);
+      e.target.value = "";
+      const data = await GB.cropImage(f, { aspect: 1080 / 1920, round: false, out: 1080, title: "Crop your card photo" }); if (!data) return;
       try { const r = await GB.api("card-bg", { image: data }); m.cardBg = r.url || data; } catch (err) { return GB.toast(err.message, true); }
       C.photo = await loadImg(data); thumb("photo"); pick("photo"); GB.toast("Photo saved. It's your card background now."); e.target.value = "";
     };
     document.getElementById("gbcVid").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) await useClip(f); };
     async function useClip(f) {
-      const lab = list.querySelector('[data-s="video"] span'); lab.textContent = "Loading…";
+      const lab = list.querySelector('[data-s="video"] span');
+      let cut = { start: 0, len: DUR };
+      if (f.type !== "image/gif") { cut = await trimVideo(f); if (!cut) return; }
+      lab.textContent = "Loading…";
       try {
-        const blob = await shrinkClip(f, (p) => (lab.textContent = `Prepping ${Math.round(p * 100)}%`));
+        const blob = await shrinkClip(f, (p) => (lab.textContent = `Prepping ${Math.round(p * 100)}%`), cut);
         if (!blob) throw new Error("This phone can't process that clip. Try a different video.");
         lab.textContent = "Uploading…";
         const r = await GB.api("card-vid", { data: await blobToData(blob) });

@@ -166,6 +166,45 @@
     const P = Array.from({ length: n }, () => ({ x: innerWidth / 2 + (Math.random() - 0.5) * 240, y: innerHeight * 0.4, vx: (Math.random() - 0.5) * 15, vy: -Math.random() * 15 - 4, r: Math.random() * 360, s: 6 + Math.random() * 7, c: cs[(Math.random() * cs.length) | 0] }));
     let f = 0; const step = () => { x.clearRect(0, 0, c.width, c.height); P.forEach((p) => { p.vy += 0.36; p.x += p.vx; p.y += p.vy; p.r += 9; x.save(); x.translate(p.x, p.y); x.rotate((p.r * Math.PI) / 180); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); x.restore(); }); if (++f < 170) requestAnimationFrame(step); else x.clearRect(0, 0, c.width, c.height); }; step();
   };
+  // Crop a photo before it's saved: drag to move, pinch / scroll / slider to zoom.
+  // Resolves to a JPEG data URL, or null if they cancel.
+  GB.cropImage = (file, { aspect = 1, round = true, out = 512, title = "Crop your photo" } = {}) => new Promise(async (resolve) => {
+    const url = URL.createObjectURL(file);
+    const im = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; });
+    if (!im) { URL.revokeObjectURL(url); GB.toast("Couldn't read that image.", true); return resolve(null); }
+    const w = document.createElement("div"); w.className = "gb-ov";
+    w.innerHTML = `<div class="gb-ovin" role="dialog" aria-label="${esc(title)}"><h3 class="gb-h">${esc(title)}</h3><p class="gb-mut gb-sm">Drag to move. Pinch or use the slider to zoom.</p>
+      <div class="gb-crop ${round ? "round" : ""}" style="aspect-ratio:${aspect}"><canvas></canvas><i></i></div>
+      <input type="range" class="gb-zoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+      <div class="gb-ovbtns"><button class="gb-btn gb-ghost" data-x="no">Cancel</button><button class="gb-btn" data-x="ok">Save</button></div></div>`;
+    document.body.append(w); requestAnimationFrame(() => w.classList.add("on"));
+    const box = w.querySelector(".gb-crop"), cv = box.querySelector("canvas"), zs = w.querySelector(".gb-zoom"), x = cv.getContext("2d");
+    let W = 0, H = 0, z = 1, ox = 0, oy = 0;
+    const base = () => Math.max(W / im.width, H / im.height);
+    const clamp = () => { const s = base() * z, iw = im.width * s, ih = im.height * s; ox = Math.min(0, Math.max(W - iw, ox)); oy = Math.min(0, Math.max(H - ih, oy)); };
+    const draw = () => { clamp(); const s = base() * z; x.clearRect(0, 0, W, H); x.drawImage(im, ox, oy, im.width * s, im.height * s); };
+    const size = () => { const r = box.getBoundingClientRect(), d = devicePixelRatio || 1; W = r.width * d; H = r.height * d; cv.width = W; cv.height = H; const s = base(); ox = (W - im.width * s) / 2; oy = (H - im.height * s) / 2; draw(); };
+    const zoomTo = (nz, cx = W / 2, cy = H / 2) => { nz = Math.min(4, Math.max(1, nz)); const k = nz / z; ox = cx - (cx - ox) * k; oy = cy - (cy - oy) * k; z = nz; zs.value = z; draw(); };
+    requestAnimationFrame(size);
+    const pts = new Map(); let pinch = 0;
+    box.addEventListener("pointerdown", (e) => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+    box.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return; const d = devicePixelRatio || 1, [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomTo(z * dist / pinch); pinch = dist; return; }
+      ox += (e.clientX - px) * d; oy += (e.clientY - py) * d; draw();
+    });
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+    box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+    box.addEventListener("wheel", (e) => { e.preventDefault(); const r = box.getBoundingClientRect(), d = devicePixelRatio || 1; zoomTo(z * (e.deltaY < 0 ? 1.08 : 0.93), (e.clientX - r.left) * d, (e.clientY - r.top) * d); }, { passive: false });
+    zs.oninput = () => zoomTo(+zs.value);
+    const end = (val) => { w.classList.remove("on"); setTimeout(() => w.remove(), 200); URL.revokeObjectURL(url); resolve(val); };
+    w.querySelector('[data-x="no"]').onclick = () => end(null);
+    w.querySelector('[data-x="ok"]').onclick = () => {
+      const s = base() * z, oc = document.createElement("canvas"), oh = Math.round(out / aspect); oc.width = out; oc.height = oh;
+      oc.getContext("2d").drawImage(im, -ox / s, -oy / s, W / s, H / s, 0, 0, out, oh);
+      end(oc.toDataURL("image/jpeg", 0.9));
+    };
+  });
   GB.shrink = (file, max) => new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const im = new Image(); im.onerror = rej; im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.86)); }; im.src = fr.result; }; fr.readAsDataURL(file); });
 
   // ---------- actions (all auto-save) ----------
@@ -394,7 +433,7 @@
       const nw = el.querySelector("#gbNew"); nw && (nw.onkeydown = (e) => { if (e.key === "Enter") el.querySelector('[data-a="addrule"]').click(); });
       el.querySelectorAll(".gb-ed input[data-k]").forEach((i) => (i.oninput = () => { me.rules[+i.dataset.k] = i.value; saveRules(me); }));
       const av = el.querySelector("#gbAv");
-      av && (av.onchange = async () => { const f = av.files[0]; if (!f) return; const url = await GB.shrink(f, 400); try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
+      av && (av.onchange = async () => { const f = av.files[0]; av.value = ""; if (!f) return; const url = await GB.cropImage(f, { aspect: 1, round: true, out: 512, title: "Crop your profile photo" }); if (!url) return; try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
     }
     return { open(focus) { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
       if (focus) setTimeout(() => { const sec = el.querySelector(focus === "log" ? "#gbSecLog" : "#gbSecRules"); if (sec) el.scrollTop = sec.offsetTop - 12; if (focus === "log") el.querySelector("#gbTitle")?.focus({ preventScroll: true }); }, 60); }, close, refresh, isOpen: () => open };
