@@ -230,7 +230,9 @@ export function allTime(uid) {
   const u = db.users[uid], t = today(), rs = roundsList(), first = firstDate(u);
   const tr = (db.trades || []).filter((x) => x.userId === uid);
   const rec = { w: 0, l: 0, be: 0 }; let pnl = 0; const byDate = {};
-  for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += eff(x) || 0; byDate[x.date] = (byDate[x.date] || 0) + (eff(x) || 0); }
+  const years = {}; const Y = (d) => (years[d.slice(0, 4)] ||= { pnl: 0, w: 0, l: 0, be: 0, perfect: 0, sum: 0, n: 0 });
+  for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += eff(x) || 0; byDate[x.date] = (byDate[x.date] || 0) + (eff(x) || 0);
+    const y = Y(x.date); y.pnl += eff(x) || 0; if (x.result === "win") y.w++; else if (x.result === "loss") y.l++; else if (x.result === "be") y.be++; }
   const perRound = {}; rs.forEach((r) => (perRound[r.number] = { number: r.number, pnl: 0, sum: 0, n: 0 }));
   let sum = 0, n = 0, perfect = 0, run = 0, best = 0;
   for (let d = first; d <= t; d = addDays(d, 1)) {
@@ -238,6 +240,7 @@ export function allTime(uid) {
     const p = c ? (c.total ? Math.round((c.done.length / c.total) * 100) : 0) : d < t ? 0 : null;
     if (p == null) continue;
     sum += p; n++; const pr = perRound[roundOf(d, rs).number]; pr.sum += p; pr.n++;
+    const yy = Y(d); yy.sum += p; yy.n++; if (p === 100) yy.perfect++;
     if (p === 100) { perfect++; run++; best = Math.max(best, run); } else if (d < t) run = 0;
   }
   for (const [d, v] of Object.entries(byDate)) perRound[roundOf(d, rs).number].pnl += v;
@@ -246,6 +249,7 @@ export function allTime(uid) {
   return {
     pnl: Math.round(pnl), record: rec, rate: rec.w + rec.l ? Math.round((rec.w / (rec.w + rec.l)) * 100) : 0,
     rules: n ? Math.round(sum / n) : 0, perfect, days: n, bestStreak: best, bestDay, since: first,
+    years: Object.fromEntries(Object.entries(years).map(([k, y]) => [k, { pnl: Math.round(y.pnl), record: { w: y.w, l: y.l, be: y.be }, rate: y.w + y.l ? Math.round((y.w / (y.w + y.l)) * 100) : 0, perfect: y.perfect, days: y.n, rules: y.n ? Math.round(y.sum / y.n) : 0 }])),
     rounds: Object.values(perRound).filter((r) => r.n || r.pnl).map((r) => ({ number: r.number, pnl: Math.round(r.pnl), rules: r.n ? Math.round(r.sum / r.n) : 0 })),
   };
 }
