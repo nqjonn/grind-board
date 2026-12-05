@@ -10,7 +10,7 @@
 </style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="gb.css?v=28">
+<link rel="stylesheet" href="gb.css?v=29">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -270,16 +270,16 @@ body{padding-bottom:110px}
   <button data-go="games"><span>🎮</span>Games<em class="tag">SOON</em></button>
   <button class="dme" id="dockMe" aria-label="Your profile and settings"><span class="dav">👤</span>You</button>
 </nav>
-<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
+<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · <span id="srvName">NqJonn's Community</span> · <span id="demo"></span></footer>
 
-<script src="gb.js?v=21"></script>
-<script src="gb-cards.js?v=23"></script>
+<script src="gb.js?v=22"></script>
+<script src="gb-cards.js?v=24"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
 GB.recapTheme={bg:"#000000",ink:"#f4f4f5",mut:"#8b8b92",acc:"#f4f4f5",good:"#2ee88a",bad:"#ff4d5e",part:"#f5a524",emp:"#ffffff",head:"Outfit",body:"Outfit",panel:"#ffffff",decor:x=>{const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle=g;x.fillRect(0,0,1080,24)}};
 const ring=(r,p,col,w=12)=>{const C=2*Math.PI*r;return `<circle class="ring-bg" cx="85" cy="85" r="${r}" stroke="#1c1c1f" stroke-width="${w}"/><circle class="ring-fg" cx="85" cy="85" r="${r}" stroke="${col}" stroke-width="${w}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-o="${C*(1-p/100)}"${p>=100?' class="ring-fg done"':''}/>`};
-function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");drawTape();drawFin();const R=S.round,ms=S.members,me=GB.me();
+function render(st){S=st;if(st.server)$("srvName").textContent=st.server.name;S.members.forEach(m=>m.color="#f4f4f5");drawTape();drawFin();const R=S.round,ms=S.members,me=GB.me();
  $("rnd").textContent=`Round ${R.number} · check-in ${S.checkinTime||"3:30 PM CT"}`;GB.count($("dn"),R.day);$("dl").textContent=R.length;
  $("track").innerHTML=Array.from({length:R.length},(_,i)=>`<i class="${i<R.day-1?'on':i===R.day-1?'now':''}"></i>`).join("");
  $("me").className="pb"+(me?"":" lo");$("me").innerHTML=me?`${GB.avatar(me,32)}${E(me.name)}`:"Log in";$("me").onclick=()=>GB.me()?GB.showMe():GB.openProfile();$("dockMe").querySelector(".dav").innerHTML=me?GB.avatar(me,24):"👤";$("dockMe").onclick=()=>GB.me()?GB.showMe():GB.openProfile();
@@ -405,7 +405,7 @@ function card(x,a,b,w,h){x.save();x.fillStyle="#0e0e10";rr(x,a,b,w,h,44);x.fill(
 function ringC(x,cx,cy,r,w,p,col){x.lineCap="round";x.lineWidth=w;x.strokeStyle="#1c1c1f";x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();if(p>0){x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p/100));x.stroke()}}
 async function avatarC(x,m,cx,cy,r){x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fillStyle="#1f1f23";x.fill();x.clip();let ok=false;if(m.avatar){try{const im=await new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=rej;i.src=m.avatar});x.drawImage(im,cx-r,cy-r,r*2,r*2);ok=true}catch(e){}}if(!ok){x.fillStyle="#fff";x.font=F(800,r*1.05);x.textAlign="center";x.textBaseline="middle";x.fillText(m.name[0].toUpperCase(),cx,cy+r*.06)}x.restore();x.textAlign="left";x.textBaseline="alphabetic"}
 function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle="#000000";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillText("🔥",84,130);x.fillStyle="#f4f4f5";x.font=F(800,38);x.fillText("Grind Board",156,129);x.fillStyle="#8b8b92";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
-function foot(x){x.fillStyle="#5c5c62";x.font=F(600,30);x.textAlign="center";x.fillText("NqJonn's Community",540,1862);x.textAlign="left"}
+function foot(x){x.fillStyle="#5c5c62";x.font=F(600,30);x.textAlign="center";x.fillText(GB.serverName(),540,1862);x.textAlign="left"}
 function fit(x,t,max,w,size){let s=size;x.font=F(800,s);while(x.measureText(t).width>max&&s>30){s-=4;x.font=F(800,s)}return s}
 GB.recap=async m=>{await Promise.all([document.fonts.load("800 80px Outfit"),document.fonts.load("600 30px Outfit")]).catch(()=>{});const S=GB.state(),R=S.round,c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
  await avatarC(x,m,140,290,68);x.fillStyle="#f4f4f5";fit(x,m.name,780,0,76);x.fillText(m.name,232,285);x.fillStyle="#8b8b92";x.font=F(600,32);x.fillText(`🔥 ${GB.streak(m)}-day streak · best ${GB.best(m)}`,232,334);

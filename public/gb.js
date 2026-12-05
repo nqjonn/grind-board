@@ -8,10 +8,14 @@
   let S = null, render = () => {};
   // Inside Discord (an Activity), Discord logs people in automatically and we send the session in a header.
   GB.inDiscord = new URLSearchParams(location.search).has("frame_id");
+  // Which server this board is for. No ?g= means the original server, exactly as before.
+  GB.guild = new URLSearchParams(location.search).get("g") || null;
+  const KEY = () => (GB.guild ? "gb_key:" + GB.guild : "gb_key");
   // The login is also kept on the device, so phones and the Discord app stay logged in.
-  let session = (() => { try { const h = new URLSearchParams(location.hash.slice(1)).get("k"); if (h) { localStorage.setItem("gb_key", h); history.replaceState(null, "", location.pathname + location.search); } return localStorage.getItem("gb_key"); } catch (e) { return null; } })();
-  const keep = (k) => { session = k; store.set("gb_key", k); };
-  const hdr = () => (session ? { "x-gb-key": session } : {});
+  let session = (() => { try { const h = new URLSearchParams(location.hash.slice(1)).get("k"); if (h) { localStorage.setItem(KEY(), h); history.replaceState(null, "", location.pathname + location.search); } return localStorage.getItem(KEY()); } catch (e) { return null; } })();
+  const keep = (k) => { session = k; store.set(KEY(), k); };
+  const hdr = () => ({ ...(session ? { "x-gb-key": session } : {}), ...(GB.guild ? { "x-gb-guild": GB.guild } : {}) });
+  GB.q = (extra) => { const p = new URLSearchParams(extra || ""); if (GB.guild && !GB.inDiscord) p.set("g", GB.guild); const t = p.toString(); return t ? "?" + t : ""; };
   const clog = (step, msg) => fetch("api/client-log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ step, msg: String(msg).slice(0, 300) }) }).catch(() => {});
   let sdkP = null;
   const getSdk = () => (sdkP ||= (async () => { const cfg = await (await fetch("api/config")).json(); const { DiscordSDK } = await import("/discord-sdk.mjs"); const sdk = new DiscordSDK(cfg.clientId); await sdk.ready(); return { sdk, cfg }; })());
@@ -20,10 +24,12 @@
     try {
       step = "import-sdk";
       const { sdk, cfg } = await getSdk();
+      if (sdk.guildId) GB.guild = sdk.guildId; // the server the Activity was opened in
       step = "authorize";
       const { code } = await sdk.commands.authorize({ client_id: cfg.clientId, response_type: "code", state: "", prompt: "none", scope: ["identify", "guilds.members.read"] });
       step = "token";
-      const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json();
+      const r = await (await fetch("api/activity-token", { method: "POST", headers: { "Content-Type": "application/json", ...hdr() }, body: JSON.stringify({ code }) })).json();
+      if (r.notSetup) { GB.notSetup = true; throw new Error(r.error); }
       if (!r.key) throw new Error(r.error || "login failed");
       session = r.key; // only for this Activity session; never saved, so each Discord account is itself
       step = "authenticate";
@@ -78,6 +84,7 @@
   // Recent trades for the ticker, newest first.
   GB.tape = (n = 14) => S.members.flatMap((m) => (m.trades || []).map((t) => ({ m, t }))).sort((a, b) => b.t.at - a.t.at).slice(0, n);
 
+  GB.serverName = () => (S && S.server && S.server.name) || "NqJonn's Community";
   GB.money = (v, sign = true) => (v < 0 ? "-" : sign && v > 0 ? "+" : "") + "$" + Math.abs(Math.round(v)).toLocaleString("en-US");
   GB.ago = (t) => { const s = (Date.now() - t) / 1e3; return s < 3600 ? Math.max(1, Math.round(s / 60)) + "m" : s < 86400 ? Math.round(s / 3600) + "h" : Math.round(s / 86400) + "d"; };
   GB.byId = (id) => S.members.find((m) => m.id === id);
@@ -130,10 +137,16 @@
 
   // ---------- load + save ----------
   async function load() {
-    try { const r = await fetch("api/state", { cache: "no-store", credentials: "same-origin", headers: hdr() }); if (!r.ok) throw 0; S = await r.json(); GB.demo = false; }
+    try { const r = await fetch("api/state", { cache: "no-store", credentials: "same-origin", headers: hdr() }); if (r.status === 409) { GB.notSetup = true; return showNotSetup(); } if (!r.ok) throw 0; S = await r.json(); GB.demo = false; }
     catch (e) { if (!S || !GB.demo) { S = demo(); S.me = store.get("gb_demo_me"); } GB.demo = true; }
     S.members.forEach((m, i) => { m.color = m.color || GB.PAL[i % GB.PAL.length]; m.trades ||= []; });
     render(S); drawer.refresh();
+  }
+  function showNotSetup() {
+    if (document.getElementById("gbNotSetup")) return;
+    const w = document.createElement("div"); w.id = "gbNotSetup"; w.className = "gb-ns";
+    w.innerHTML = `<div><div class="gb-logo">🔥</div><h2>Grind Board isn't set up here yet</h2><p>An admin of this server needs to add the Grind Board bot and run <b>/setup</b>. It takes about a minute.</p></div>`;
+    document.body.append(w);
   }
   async function api(path, body) {
     const r = await fetch("api/" + path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", ...hdr() }, body: JSON.stringify(body || {}) });
@@ -147,8 +160,8 @@
     // Inside Discord, always ask Discord who's logged in (silent after the first approval), so switching accounts works.
     if (GB.inDiscord) { session = null; await discordLogin(); }
     const q = new URLSearchParams(location.search);
-    if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname); }
-    if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname); }
+    if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname + GB.q()); }
+    if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname + GB.q()); }
     load();
     setInterval(() => { if (!GB.demo && !document.hidden && !drawer.isOpen()) load(); }, 30000);
   };
@@ -351,7 +364,7 @@
       if (!me) {
         return `<div class="gb-drh"><h3 class="gb-h">Your profile</h3><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
           <div class="gb-login"><div class="gb-logo">🔥</div><h3 class="gb-h">Log in to track your goals</h3><p class="gb-mut">One click with your Discord account. Your rules, check-ins, trades and photos save automatically.</p>
-          ${GB.demo ? `<button class="gb-btn gb-wide gb-dc" data-a="demo">Preview as NqJonn</button><p class="gb-mut gb-sm">Preview mode. On the live site this button says "Log in with Discord".</p>` : (GB.inDiscord ? `<p class="gb-mut">Couldn't log you in through Discord. Close and reopen the Activity.</p>` : `<a class="gb-btn gb-wide gb-dc" href="auth/login">Log in with Discord</a>`)}</div>`;
+          ${GB.demo ? `<button class="gb-btn gb-wide gb-dc" data-a="demo">Preview as NqJonn</button><p class="gb-mut gb-sm">Preview mode. On the live site this button says "Log in with Discord".</p>` : (GB.inDiscord ? `<p class="gb-mut">Couldn't log you in through Discord. Close and reopen the Activity.</p>` : `<a class="gb-btn gb-wide gb-dc" href="auth/login${GB.q()}">Log in with Discord</a>`)}</div>`;
       }
       const d = draftGet(), p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day);
       return `<div class="gb-drh">${GB.avatar(me, 44)}<div><h3 class="gb-h">${esc(me.name)}${GB.flame(me)}</h3><span class="gb-save" id="gbSave" data-s="0">All changes saved ✓</span></div><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
@@ -375,6 +388,11 @@
           ${editing ? me.rules.map((r, k) => `<div class="gb-ed"><input class="gb-in" data-k="${k}" value="${esc(r)}" maxlength="70" aria-label="Rule ${k + 1}"><button data-a="delrule" data-k="${k}" aria-label="Delete rule">🗑</button></div>`).join("") : me.rules.map((r, k) => `<div class="gb-li">${k + 1}. ${esc(r)}</div>`).join("")}
           <div class="gb-ed"><input class="gb-in" id="gbNew" maxlength="70" placeholder="Add a rule, like Journal every trade"><button class="gb-btn" data-a="addrule">Add</button></div>
         </section>
+        ${S.admin && S.config ? `<section class="gb-sec gb-srv"><h4>Server settings <span class="gb-mut gb-sm">admins only</span></h4>
+          <label>Name on cards<input class="gb-in" id="gbCfName" maxlength="40" value="${esc(S.config.name)}"></label>
+          <div class="gb-two"><label>Check-in ping<input class="gb-in" type="time" id="gbCfCi" value="${esc(S.config.checkinTime)}"></label><label>Evening board<input class="gb-in" type="time" id="gbCfBt" value="${esc(S.config.boardTime)}"></label></div>
+          <div class="gb-two"><label>Time zone<select class="gb-in" id="gbCfTz">${[["America/New_York", "Eastern"], ["America/Chicago", "Central"], ["America/Denver", "Mountain"], ["America/Phoenix", "Arizona"], ["America/Los_Angeles", "Pacific"], ["Europe/London", "UK"], ["Europe/Berlin", "Central Europe"], ["Asia/Dubai", "Gulf"], ["Asia/Kolkata", "India"], ["Australia/Sydney", "Australia East"], ["UTC", "UTC"]].concat([[S.config.tz, S.config.tz]]).filter((z, i, a) => a.findIndex((y) => y[0] === z[0]) === i).map(([v, l]) => `<option value="${esc(v)}" ${v === S.config.tz ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><label>Round length (days)<input class="gb-in" type="number" min="7" max="90" id="gbCfLen" value="${S.config.length}"></label></div>
+          <button class="gb-btn gb-wide" data-a="savecfg">Save server settings</button></section>` : ""}
         <section class="gb-sec"><h4>P&L shows</h4><p class="gb-mut gb-sm">For trades copied across more than one account.</p>
           <div class="gb-seg" role="group" aria-label="P&L shows">${[["total", "All accounts added up"], ["one", "Just one account"]].map(([k, l]) => `<button class="gb-sg ${(me.pnlShow || "total") === k ? "on win" : ""}" data-a="pshow" data-v="${k}" aria-pressed="${(me.pnlShow || "total") === k}">${l}</button>`).join("")}</div>
         </section>
@@ -398,6 +416,13 @@
         if (a === "demo") { S.me = "nqjonn"; store.set("gb_demo_me", "nqjonn"); render(S); return refresh(); }
         if (a === "tick") { await GB.toggleRule(+b.dataset.k); return refresh(); }
         if (a === "res") { const d = draftGet(); keepTyped(d); d.result = b.dataset.r; draftSet(d); return refresh(); }
+        if (a === "savecfg") {
+          const v = (id) => el.querySelector(id).value;
+          b.disabled = true;
+          try { await api("admin/config", { name: v("#gbCfName"), checkinTime: v("#gbCfCi"), boardTime: v("#gbCfBt"), tz: v("#gbCfTz"), length: v("#gbCfLen") }); await load(); GB.toast("Server settings saved. New length starts with the next round."); }
+          catch (e) { GB.toast(e.message, true); }
+          b.disabled = false; return;
+        }
         if (a === "pshow") { const v = b.dataset.v; if ((me.pnlShow || "total") === v) return; me.pnlShow = v;
           me.trades.forEach((t) => { if (t.pnlOne != null) t.pnlNum = t.pnlOne * (v === "one" ? 1 : t.accounts || 1); });
           render(S); refresh(); if (!GB.demo) { try { await api("settings", { pnlShow: v }); await load(); render(S); refresh(); } catch (e) { GB.toast(e.message, true); } } GB.toast(v === "one" ? "Showing one account's P&L." : "Showing all accounts added up."); return; }
@@ -486,7 +511,7 @@
     x.strokeStyle = T.emp; x.lineWidth = 3; x.beginPath(); x.moveTo(gx, gy + gh / 2); x.lineTo(gx + gw, gy + gh / 2); x.stroke();
     x.strokeStyle = GB.pnl(m) >= 0 ? T.good : T.bad; x.lineWidth = 8; x.lineJoin = "round"; x.beginPath();
     cum.forEach((v, i) => { const px = gx + (cum.length > 1 ? (i / (cum.length - 1)) * gw : 0), py = gy + gh / 2 - (v / mx) * (gh / 2); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
-    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("GRIND BOARD", 90, 1860); x.textAlign = "right"; x.fillText("NqJonn's Community", 990, 1860); x.textAlign = "left";
+    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("GRIND BOARD", 90, 1860); x.textAlign = "right"; x.fillText(GB.serverName(), 990, 1860); x.textAlign = "left";
     return c.toDataURL("image/png");
   };
   function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
@@ -569,8 +594,8 @@
     const rc = GB.rec(m), wl = `${rc.w} ${rc.w === 1 ? "win" : "wins"} · ${rc.l} ${rc.l === 1 ? "loss" : "losses"} · ${GB.winRate(m)}% win rate`;
     x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(P, 1150, W - P * 2, 3);
     x.fillStyle = "#fff"; x.font = f(700, 38); x.fillText(t ? `Round P&L ${GB.money(GB.pnl(m))}` : wl, P, 1226);
-    x.fillStyle = "rgba(255,255,255,.75)"; x.font = f(600, 30); x.fillText(t ? wl : "NqJonn's Community", P, 1280);
-    if (t) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - P, 1280); x.textAlign = "left"; }
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = f(600, 30); x.fillText(t ? wl : GB.serverName(), P, 1280);
+    if (t) { x.textAlign = "right"; x.fillText(GB.serverName(), W - P, 1280); x.textAlign = "left"; }
     x.restore();
     return c.toDataURL("image/png");
   };

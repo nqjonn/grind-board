@@ -259,3 +259,10 @@
 .dock .dme .dav img,.dock .dme .dav>*{width:22px!important;height:22px!important;border-radius:50%;font-size:11px!important;box-shadow:0 0 0 1.5px #3f3f46}
 .dock .dme:hover .dav>*{box-shadow:0 0 0 1.5px #2ee88a}
 @media(max-width:460px){.dock{gap:1px;padding:5px;bottom:12px}.dock button{padding:7px 6px!important;font-size:10px}.dock button span{font-size:18px}.dock .plus{width:52px;height:52px;margin:-18px 3px 0}.dock .tag{right:0;font-size:8px}}
+
+/* ---------- multi-server bits ---------- */
+.gb-ns{position:fixed;inset:0;z-index:700;display:grid;place-items:center;padding:24px;background:#000;text-align:center}
+.gb-ns h2{font-size:26px;margin:10px 0 8px}.gb-ns p{color:#a1a1aa;max-width:360px;margin:0 auto;line-height:1.5}
+.gb-srv label{display:block;font-size:12px;font-weight:700;color:#8b8b92;margin-top:8px}
+.gb-srv label .gb-in{margin-top:4px}
+.gb-srv .gb-btn{margin-top:12px}

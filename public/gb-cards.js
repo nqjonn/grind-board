@@ -107,7 +107,7 @@
     x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 12; x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(700, 32);
     x.fillText(tr ? `${statLine(m)}  ·  Round ${GB.money(GB.pnl(m))}` : statLine(m), X, 1400 + size * 0.95 + 70);
     x.restore();
-    x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.55)"; x.font = F(600, 25); x.fillText("NqJonn's Community", W / 2, 1830); x.textAlign = "left";
+    x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.55)"; x.font = F(600, 25); x.fillText(GB.serverName(), W / 2, 1830); x.textAlign = "left";
   }
 
   // ---------- TRADE FADE: classic tile with your chart faded in, 1080x1350 ----------
@@ -143,8 +143,8 @@
     x.restore();
     x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(P, 1150, W - P * 2, 3);
     x.fillStyle = "#fff"; x.font = F(700, 38); x.fillText(tr ? `Round P&L ${GB.money(GB.pnl(m))}` : statLine(m), P, 1226);
-    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.fillText(tr ? statLine(m) : "NqJonn's Community", P, 1280);
-    if (tr) { x.textAlign = "right"; x.fillText("NqJonn's Community", W - P, 1280); x.textAlign = "left"; }
+    x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.fillText(tr ? statLine(m) : GB.serverName(), P, 1280);
+    if (tr) { x.textAlign = "right"; x.fillText(GB.serverName(), W - P, 1280); x.textAlign = "left"; }
     x.restore();
   }
 
