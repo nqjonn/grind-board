@@ -96,7 +96,7 @@ export const serverName = () => D().config.name || (guildId() === HOME ? "NqJonn
 // ---------- server settings (admins change these from the site or /setup) ----------
 const okTime = (t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t || "");
 const okTz = (z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return true; } catch { return false; } };
-export const publicConfig = () => { const c = D().config; return { name: serverName(), checkinTime: c.checkinTime, boardTime: c.boardTime, tz: c.tz, length: c.length, channelId: c.channelId || null }; };
+export const publicConfig = () => { const c = D().config; return { name: serverName(), checkinTime: c.checkinTime, boardTime: c.boardTime, tz: c.tz, length: c.length, channelId: c.channelId || null, skips: skipsAllowed(), offDays: Object.entries(D().offDays || {}).filter(([d]) => d >= today()).sort().map(([date, why]) => ({ date, why })) }; };
 export function setConfig(b) {
   const c = D().config;
   if (b.name != null) { const n = String(b.name).trim().slice(0, 40); if (n) c.name = n; }
@@ -104,6 +104,7 @@ export function setConfig(b) {
   if (b.boardTime != null) { if (!okTime(b.boardTime)) throw new Error("Times need to look like 21:00 (24-hour)."); c.boardTime = b.boardTime; }
   if (b.tz != null) { if (!okTz(b.tz)) throw new Error("That time zone isn't recognized."); c.tz = b.tz; }
   if (b.length != null) { const n = Math.round(Number(b.length)); if (!(n >= 7 && n <= 90)) throw new Error("Rounds can be 7 to 90 days."); c.length = n; }
+  if (b.skips != null) { const n = Math.round(Number(b.skips)); if (!(n >= 0 && n <= 10)) throw new Error("Skip days can be 0 to 10 a round."); c.skips = n; }
   save();
   return publicConfig();
 }
@@ -112,7 +113,7 @@ export function setConfig(b) {
 export function wipeAll() {
   const gid = guildId(), keep = D().config;
   const files = new Set([...D().proofs.map((p) => p.file), ...D().trades.map((t) => t.img), ...Object.values(D().users).flatMap((u) => [u.photo, u.cardBg, u.cardVid])].filter(Boolean));
-  root.guilds[gid] = blank(gid); root.guilds[gid].config = keep;
+  const offd = D().offDays; root.guilds[gid] = blank(gid); root.guilds[gid].config = keep; if (offd) root.guilds[gid].offDays = offd;
   if (gid === HOME && guildIds().length === 1) { for (const f of fs.readdirSync(UPLOADS)) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} } }
   else for (const f of files) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} }
   save();
@@ -172,6 +173,58 @@ export function startNewRound() {
   save();
   return D().round;
 }
+
+// ---------- days off: weekends, US market holidays, days the owner marks off, and personal skips ----------
+// NYSE holiday calendar (nyse.com/markets/hours-calendars). Futures follow the same closures.
+export const HOLIDAYS = {
+  "2026-01-01": "New Year's Day", "2026-01-19": "MLK Day", "2026-02-16": "Presidents' Day", "2026-04-03": "Good Friday", "2026-05-25": "Memorial Day",
+  "2026-06-19": "Juneteenth", "2026-07-03": "Independence Day", "2026-09-07": "Labor Day", "2026-11-26": "Thanksgiving", "2026-12-25": "Christmas",
+  "2027-01-01": "New Year's Day", "2027-01-18": "MLK Day", "2027-02-15": "Presidents' Day", "2027-03-26": "Good Friday", "2027-05-31": "Memorial Day",
+  "2027-06-18": "Juneteenth", "2027-07-05": "Independence Day", "2027-09-06": "Labor Day", "2027-11-25": "Thanksgiving", "2027-12-24": "Christmas",
+  "2028-01-17": "MLK Day", "2028-02-21": "Presidents' Day", "2028-04-14": "Good Friday", "2028-05-29": "Memorial Day", "2028-06-19": "Juneteenth",
+  "2028-07-04": "Independence Day", "2028-09-04": "Labor Day", "2028-11-23": "Thanksgiving", "2028-12-25": "Christmas",
+};
+const dow = (d) => new Date(d + "T12:00:00Z").getUTCDay();
+// Why the whole server is off on a date ("Weekend", "Thanksgiving", the owner's reason), or null.
+export function serverOff(d) {
+  const o = (D().offDays || {})[d];
+  if (o != null) return o || "Day off";
+  if (dow(d) === 0 || dow(d) === 6) return "Weekend";
+  return HOLIDAYS[d] || null;
+}
+export const skipsAllowed = () => (D().config.skips == null ? 2 : D().config.skips);
+const skipSet = (uid) => ((D().skips ||= {})[uid] ||= []);
+export const skipped = (uid, d) => (D().skips?.[uid] || []).includes(d);
+// Why this person is off on a date, or null.
+export const offFor = (uid, d) => serverOff(d) || (uid && skipped(uid, d) ? "Skip day" : null);
+export function skipsUsed(uid) { const ds = new Set(roundDates()); return (D().skips?.[uid] || []).filter((d) => ds.has(d)).length; }
+// Use one of your skip days for today (or take it back the same day).
+export function setSkip(uid, on) {
+  const t = today(), list = skipSet(uid);
+  if (on) {
+    if (serverOff(t)) throw new Error("Today is already a day off.");
+    if (list.includes(t)) return list;
+    if (skipsUsed(uid) >= skipsAllowed()) throw new Error(skipsAllowed() ? `You've used all ${skipsAllowed()} skip days this round.` : "Skip days are turned off on this server.");
+    list.push(t);
+  } else { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); }
+  save();
+  return list;
+}
+// Owner marks a date off for everyone (or takes it back).
+export function setOffDay(d, why, on = true) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) throw new Error("Pick a date.");
+  D().offDays ||= {};
+  if (on) D().offDays[d] = String(why || "Day off").trim().slice(0, 40) || "Day off"; else delete D().offDays[d];
+  save();
+}
+// The last trading day of this round (the final board posts then).
+export function lastOnDay() {
+  const r = ensureRound();
+  for (let i = r.length - 1; i >= 0; i--) { const d = addDays(r.start, i); if (!serverOff(d)) return d; }
+  return addDays(r.start, r.length - 1);
+}
+// Thrown when someone tries to check in or log a trade on a day off.
+export function assertOn(uid) { const why = offFor(uid, today()); if (why) { const e = new Error(why === "Skip day" ? "You're taking today off. Undo your skip day to check in." : `Day off today (${why}). Check-ins and trades open on the next trading day.`); e.off = true; throw e; } }
 
 // ---------- users ----------
 export function user(id, name, avatar) {
@@ -246,6 +299,7 @@ export function pctFor(uid, date) {
   const u = D().users[uid];
   if (u && date < u.since) return null;
   const c = getCheckin(uid, date);
+  if (offFor(uid, date) && !(c && date < today())) return null;
   if (!c) return date >= today() ? null : 0; // no check-in on a past day = missed
   return c.total ? Math.round((c.done.length / c.total) * 100) : 0;
 }
@@ -254,7 +308,12 @@ export function streak(uid) {
   let i = ds.length - 1;
   if (pctFor(uid, ds[i]) !== 100) i--; // today isn't over yet
   let s = 0;
-  for (; i >= 0 && pctFor(uid, ds[i]) === 100; i--) s++;
+  for (; i >= 0; i--) {
+    const p = pctFor(uid, ds[i]);
+    if (p === 100) s++;
+    else if (p == null && offFor(uid, ds[i])) continue; // days off don't break it
+    else break;
+  }
   return s;
 }
 export function avg(uid) {
@@ -308,7 +367,7 @@ export function allTime(uid) {
   let sum = 0, n = 0, perfect = 0, run = 0, best = 0;
   for (let d = first; d <= t; d = addDays(d, 1)) {
     const c = getCheckin(uid, d);
-    const p = c ? (c.total ? Math.round((c.done.length / c.total) * 100) : 0) : d < t ? 0 : null;
+    const p = c ? (c.total ? Math.round((c.done.length / c.total) * 100) : 0) : d < t && !offFor(uid, d) ? 0 : null;
     if (p == null) continue;
     sum += p; n++; const pr = perRound[roundOf(d, rs).number]; pr.sum += p; pr.n++;
     const yy = Y(d); yy.sum += p; yy.n++; if (p === 100) yy.perfect++;
@@ -354,7 +413,8 @@ export function state(key) {
   const t = today();
   const me = byKey(key);
   return {
-    round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)) },
+    round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)), off: Array.from({ length: r.length }, (_, i) => serverOff(addDays(r.start, i))) },
+    skips: skipsAllowed(),
     roundsPlayed: roundsList().length,
     checkinTime: fmtLocal(D().config.checkinTime),
     server: { id: guildId(), name: serverName(), home: guildId() === HOME },
@@ -367,6 +427,8 @@ export function state(key) {
       cardVid: u.cardVid ? "uploads/" + u.cardVid : null,
       rules: u.rules,
       days: roundDates().map((d) => pctFor(u.id, d)),
+      skipDays: roundDates().map((d, i) => (skipped(u.id, d) ? i : -1)).filter((i) => i >= 0),
+      skipsLeft: Math.max(0, skipsAllowed() - skipsUsed(u.id)),
       today: { done: getCheckin(u.id, t)?.done || [], result: getCheckin(u.id, t)?.result || null, pnl: getCheckin(u.id, t)?.pnl || "", title: getCheckin(u.id, t)?.note || "" },
       results: roundDates().map((d) => getCheckin(u.id, d)?.result || null),
       record: record(u.id),

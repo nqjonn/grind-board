@@ -197,9 +197,26 @@ app.post("/api/admin/config", async (req, res) => {
 app.post("/api/checkin", (req, res) => {
   const u = auth(req, res); if (!u) return;
   if (!Array.isArray(req.body.done)) return res.status(400).json({ error: "Bad request." });
+  try { S.assertOn(u.id); } catch (e) { return res.status(409).json({ error: e.message, off: true }); }
   const c = S.setCheckin(u.id, req.body.done);
   res.json({ ok: true, done: c.done });
   syncCheckin(u.id);
+});
+
+// Use one of your skip days for today, or undo it.
+app.post("/api/skip", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  try { S.setSkip(u.id, req.body.on !== false); } catch (e) { return res.status(400).json({ error: e.message }); }
+  if (req.body.on !== false) S.feed(u.id, "is taking a skip day 🌴", `skip:${S.today()}`); else S.unfeed(`skip:${S.today()}`);
+  res.json({ ok: true });
+  syncCheckin(u.id);
+});
+// Admins: mark a date off for the whole server (or take it back).
+app.post("/api/admin/offday", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (!(await isAdmin(u.id))) return res.status(403).json({ error: "Only server admins can change this." });
+  try { S.setOffDay(String(req.body.date || ""), req.body.why, req.body.on !== false); res.json({ ok: true, config: S.publicConfig() }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // Replace your rule list (auto-saved). Today's check-offs follow the rule text, so editing doesn't wipe them.
@@ -220,6 +237,7 @@ app.post("/api/trade", async (req, res) => {
   const { result, title, pnl } = req.body;
   if (!["win", "loss", "be"].includes(result)) return res.status(400).json({ error: "Pick Win, Loss or Break-even." });
   if (!String(title || "").trim()) return res.status(400).json({ error: "Add a short title, like NQ long." });
+  try { S.assertOn(u.id); } catch (e) { return res.status(409).json({ error: e.message, off: true }); }
   S.setResult(u.id, result, String(pnl || ""), String(title).trim());
   const t = S.data().trades.at(-1);
   if ("ABCDF".includes(req.body.grade) && req.body.grade) t.grade = req.body.grade;

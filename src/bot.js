@@ -177,9 +177,10 @@ export async function postCheckin() {
     const ch0 = await channel();
     ch0?.send({ content: `🏁 **Round ${r.number} starts today.** Streaks reset. Want new rules? Update them in Grind Board.`, components: [row(dashRow())] });
   }
+  if (S.serverOff(S.today())) return; // weekends, market holidays and owner days off: no ping
   const ch = await channel();
   if (!ch) return;
-  const ms = S.members().filter((u) => u.rules.length);
+  const ms = S.members().filter((u) => u.rules.length && !S.skipped(u.id, S.today()));
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setTitle(`🔔 Check-in time · ${dayLine()}`)
@@ -192,11 +193,13 @@ export async function postCheckin() {
 }
 
 export async function postBoard(final = false) {
+  if (S.serverOff(S.today())) return;
   const ch = await channel();
   if (!ch) return;
   const t = S.today();
   const ms = S.members().filter((u) => u.rules.length);
   const rows = ms
+    .filter((u) => !S.skipped(u.id, t))
     .map((u) => ({ u, p: S.pctFor(u.id, t) ?? -1, c: S.getCheckin(u.id, t) }))
     .sort((a, b) => b.p - a.p || S.streak(b.u.id) - S.streak(a.u.id));
   const medal = ["🥇", "🥈", "🥉"];
@@ -237,7 +240,7 @@ export function schedule(gid) {
     const run = (fn) => () => S.withGuild(gid, () => fn().catch(console.error));
     jobs.set(gid, [
       cron.schedule(cronOf(checkinTime), run(() => postCheckin()), { timezone: tz }),
-      cron.schedule(cronOf(boardTime), run(() => postBoard(S.dayNum() === S.ensureRound().length)), { timezone: tz }),
+      cron.schedule(cronOf(boardTime), run(() => postBoard(S.today() === S.lastOnDay())), { timezone: tz }),
     ]);
     console.log(`[${gid}] check-in ${checkinTime}, board ${boardTime} (${tz})`);
   });
@@ -429,8 +432,21 @@ client.on(Events.InteractionCreate, (i) => {
   if (i.guildId) S.ensureGuild(i.guildId, i.guild?.name);
   return S.withGuild(i.guildId || S.HOME, () => onInteraction(i));
 });
+// Check-ins and trades are closed on days off.
+const OFF_IDS = /^(open|submit|t:|r:|m:)/;
+async function offReply(i) {
+  if (!(i.isButton() || i.isModalSubmit() || (i.isChatInputCommand() && ["checkin", "trade"].includes(i.commandName)) || (i.isChatInputCommand() && i.commandName === "proof" && i.options.getString("result")))) return false;
+  if ((i.isButton() || i.isModalSubmit()) && !OFF_IDS.test(i.customId)) return false;
+  const why = S.offFor(i.user.id, S.today());
+  if (!why) return false;
+  const msg = why === "Skip day" ? "🌴 You're taking today off. Undo your skip day in Grind Board to check in." : `🌴 Day off today (${why}). Check-ins and trades open on the next trading day.`;
+  if (i.isButton() && i.message?.flags?.has?.(64)) await i.update({ content: msg, embeds: [], components: [] }).catch(() => i.reply({ content: msg, ephemeral: true }));
+  else await i.reply({ content: msg, ephemeral: true });
+  return true;
+}
 async function onInteraction(i) {
   try {
+    if (await offReply(i)) return;
     if (i.isChatInputCommand()) await onCommand(i);
     else if (i.isButton()) await onButton(i);
     else if (i.isModalSubmit() && i.customId.startsWith("m:")) {
