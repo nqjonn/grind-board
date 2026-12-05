@@ -508,7 +508,12 @@ async function buildChannels(guild, role) {
   const me = guild.members.me || (await guild.members.fetchMe());
   if (!me.permissions.has(PermissionFlagsBits.ManageChannels) || !me.permissions.has(PermissionFlagsBits.ManageRoles)) throw new Error("I'm missing Manage Channels or Manage Roles.");
   const P = PermissionFlagsBits;
-  const bot = { id: me.id, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.ManageMessages, P.ManageChannels, P.ManageRoles] };
+  // A bot can only grant itself permissions it already has, so keep just those (unless it's an admin).
+  const isAdm = me.permissions.has(P.Administrator);
+  const want = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.ManageMessages, P.ManageChannels];
+  const lacking = [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles].filter((p) => !isAdm && !me.permissions.has(p));
+  if (lacking.length) throw new Error(`I'm missing ${lacking.map((p) => String(p).replace(/([a-z])([A-Z])/g, "$1 $2")).join(", ")}.`);
+  const bot = { id: me.id, allow: want.filter((p) => isAdm || me.permissions.has(p)) };
   const base = [{ id: guild.roles.everyone.id, deny: [P.ViewChannel] }, bot, ...(role ? [{ id: role.id, allow: [P.ViewChannel] }] : [])];
   const cat = await guild.channels.create({ name: "🔥│GRIND BOARD", type: ChannelType.GuildCategory, permissionOverwrites: base });
   const mk = (name, extra = []) => guild.channels.create({ name, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: [...base, ...extra] });
