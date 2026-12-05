@@ -266,3 +266,12 @@
 .gb-srv label{display:block;font-size:12px;font-weight:700;color:#8b8b92;margin-top:8px}
 .gb-srv label .gb-in{margin-top:4px}
 .gb-srv .gb-btn{margin-top:12px}
+
+/* ---------- days off: weekends, holidays, skip days ---------- */
+.gb-off{text-align:center;padding:22px 18px!important;background:radial-gradient(120% 90% at 50% 0,rgba(46,232,138,.08),transparent 60%)}
+.gb-off h4{margin:6px 0 4px;font-size:18px}.gb-off p{margin:0 0 12px}.gb-offic{font-size:36px;line-height:1}
+.gb-skip{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:10px;min-height:44px;padding:0 14px;border-radius:14px;background:transparent;border:1px dashed #2c2c31;color:#d4d4d8;font-weight:700;font-size:14px}
+.gb-skip span{font-weight:600;font-size:12px;color:#8b8b92}.gb-skip:hover{border-color:#3f3f46}.gb-skip:disabled{opacity:.45;cursor:not-allowed}
+.gb-offd{margin-top:16px;padding-top:14px;border-top:1px solid #232327}.gb-offd h4{margin:0 0 4px}
+.gb-offr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #1c1c20;font-size:14px}.gb-offr span{color:#a1a1aa}.gb-offr b{color:#f4f4f5;margin-right:6px}
+.gb-offr button{width:32px;height:32px;border-radius:10px;background:#18181b;color:#a1a1aa}

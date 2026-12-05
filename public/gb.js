@@ -41,10 +41,13 @@
 
   // ---------- numbers ----------
   GB.pct = (m) => (m.rules.length ? Math.round((m.today.done.length / m.rules.length) * 100) : 0);
-  GB.dayVal = (m, i) => (i === S.round.day - 1 ? (m.today.done.length ? GB.pct(m) : null) : m.days[i]);
+  // Days off: weekends, market holidays, days the owner marks off, and each person's own skip days.
+  GB.offWhy = (m, i) => (S.round.off || [])[i] || (m && (m.skipDays || []).includes(i) ? "Skip day" : null);
+  GB.offToday = (m) => GB.offWhy(m, S.round.day - 1);
+  GB.dayVal = (m, i) => (i === S.round.day - 1 ? (m.today.done.length && !GB.offWhy(m, i) ? GB.pct(m) : null) : m.days[i]);
   GB.avg = (m) => { const v = m.days.map((_, i) => GB.dayVal(m, i)).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0; };
-  GB.streak = (m) => { const d = m.days.slice(0, S.round.day).map((_, i) => GB.dayVal(m, i)); if (d[d.length - 1] !== 100) d.pop(); let s = 0; for (let i = d.length - 1; i >= 0 && d[i] === 100; i--) s++; return s; };
-  GB.best = (m) => { let b = 0, s = 0; m.days.forEach((_, i) => { s = GB.dayVal(m, i) === 100 ? s + 1 : 0; b = Math.max(b, s); }); return b; };
+  GB.streak = (m) => { const d = m.days.slice(0, S.round.day).map((_, i) => GB.dayVal(m, i)); if (d[d.length - 1] !== 100) d.pop(); let s = 0; for (let i = d.length - 1; i >= 0; i--) { if (d[i] === 100) s++; else if (d[i] == null && GB.offWhy(m, i)) continue; else break; } return s; };
+  GB.best = (m) => { let b = 0, s = 0; m.days.forEach((_, i) => { const v = GB.dayVal(m, i); if (v == null && GB.offWhy(m, i)) return; s = v === 100 ? s + 1 : 0; b = Math.max(b, s); }); return b; };
   GB.pnl = (m) => Math.round((m.trades || []).reduce((a, t) => a + (t.pnlNum || 0), 0));
   GB.pnlDays = (m) => { const d = Array(S.round.day).fill(0); (m.trades || []).forEach((t) => { if (t.day >= 1 && t.day <= S.round.day) d[t.day - 1] += t.pnlNum || 0; }); return d; };
   GB.cum = (m) => { let c = 0; return GB.pnlDays(m).map((v) => (c += v)); };
@@ -132,7 +135,7 @@
     const proofs = [["friend1", "NQ long off the open, +2R", "chart", 2], ["nqjonn", "Morning recap, 3 trades", "chart", 3], ["friend1", "Leg day done", "gym", 5], ["friend2", "Took the L, followed the plan", "loss", 8], ["nqjonn", "Gym before the open", "gym", 26], ["friend4", "Pre-market levels", "chart", 28], ["friend3", "Only took the A+", "chart", 30], ["friend2", "Big green day", "chart", 50]]
       .map(([u, c, k, ago], i) => ({ id: "d" + i, userId: u, caption: c, url: chartImg(i * 97 + 11, c, k), at: now - ago * H }));
     const feed = [["nqjonn", "🟢 WIN · NQ long +$450"], ["friend1", "hit 5/5 · perfect day 🔥"], ["friend2", "🔴 L · ES short -$120"], ["friend4", "hit 3/3 · perfect day 🔥"], ["friend1", "posted proof 📸"], ["nqjonn", "checked in 4/6"]].map(([u, t], i) => ({ userId: u, text: t, at: now - i * 40 * 60e3 }));
-    return { round: { number: 1, start: "2026-12-04", length: 30, day }, members, proofs, feed, me: null, login: true, checkinTime: "3:30 PM CT" };
+    return { round: { number: 1, start: "2026-12-04", length: 30, day, off: Array.from({ length: 30 }, (_, i) => { const d = new Date("2026-12-04T12:00:00"); d.setDate(d.getDate() + i); return d.getDay() % 6 === 0 ? "Weekend" : d.getMonth() === 11 && d.getDate() === 25 ? "Christmas" : null; }) }, skips: 2, members, proofs, feed, me: null, login: true, checkinTime: "3:30 PM CT" };
   }
 
   // ---------- load + save ----------
@@ -225,6 +228,7 @@
   function saving(state) { const e = document.getElementById("gbSave"); if (e) { e.textContent = state === 1 ? "Saving…" : state === 2 ? "Couldn't save. Retrying…" : "All changes saved ✓"; e.dataset.s = state; } }
   GB.toggleRule = async (k) => {
     const me = GB.me(); if (!me) return drawer.open();
+    if (GB.offToday(me)) return GB.toast(GB.offToday(me) === "Skip day" ? "You're taking today off. Undo your skip day to check in." : `Day off today (${GB.offToday(me)}). Check-ins open on the next trading day.`, true);
     const was = GB.pct(me), d = new Set(me.today.done); d.has(k) ? d.delete(k) : d.add(k);
     me.today.done = [...d].sort((a, b) => a - b); render(S); drawer.refresh();
     if (GB.pct(me) === 100 && was < 100) { GB.confetti(); GB.toast("Perfect day. Every rule followed 🔥"); }
@@ -366,11 +370,16 @@
           <div class="gb-login"><div class="gb-logo">🔥</div><h3 class="gb-h">Log in to track your goals</h3><p class="gb-mut">One click with your Discord account. Your rules, check-ins, trades and photos save automatically.</p>
           ${GB.demo ? `<button class="gb-btn gb-wide gb-dc" data-a="demo">Preview as NqJonn</button><p class="gb-mut gb-sm">Preview mode. On the live site this button says "Log in with Discord".</p>` : (GB.inDiscord ? `<p class="gb-mut">Couldn't log you in through Discord. Close and reopen the Activity.</p>` : `<a class="gb-btn gb-wide gb-dc" href="auth/login${GB.q()}">Log in with Discord</a>`)}</div>`;
       }
-      const d = draftGet(), p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day);
+      const d = draftGet(), p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day), off = GB.offToday(me), nxt = GB.nextOn();
+      const offSec = off ? `<section class="gb-sec gb-off"><div class="gb-offic">🌴</div><h4>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</h4>
+          <p class="gb-mut gb-sm">${off === "Skip day" ? "Today won't count for or against you, and your streak is safe." : "Markets are closed. Check-ins and trades are off today, and nobody's streak breaks."}${nxt ? ` Back on <b>${nxt}</b>.` : ""}</p>
+          ${off === "Skip day" ? `<button class="gb-btn gb-ghost gb-wide" data-a="unskip">Undo skip day</button>` : ""}</section>` : "";
+      const skipRow = !off && (S.skips ?? 2) > 0 ? `<button class="gb-skip" data-a="skip" ${me.skipsLeft === 0 ? "disabled" : ""}>🌴 Skip today <span>${me.skipsLeft ?? S.skips ?? 2} of ${S.skips ?? 2} left this round</span></button>` : "";
       return `<div class="gb-drh">${GB.avatar(me, 44)}<div><h3 class="gb-h">${esc(me.name)}${GB.flame(me)}</h3><span class="gb-save" id="gbSave" data-s="0">All changes saved ✓</span></div><button class="gb-x" data-a="close" aria-label="Close">×</button></div>
-        <section class="gb-sec" id="gbSecRules"><div class="gb-row"><h4>Today's rules</h4><b class="gb-pc ${p === 100 ? "full" : ""}">${me.today.done.length}/${me.rules.length} · ${p}%</b></div>
+        ${offSec}${off ? `<div hidden>` : ""}<section class="gb-sec" id="gbSecRules"><div class="gb-row"><h4>Today's rules</h4><b class="gb-pc ${p === 100 ? "full" : ""}">${me.today.done.length}/${me.rules.length} · ${p}%</b></div>
           <p class="gb-mut gb-sm">Tap what you followed. A losing trade doesn't count against you, only your rules do.</p>
           ${me.rules.length ? me.rules.map((r, k) => `<button class="gb-rule ${me.today.done.includes(k) ? "y" : ""}" data-a="tick" data-k="${k}"><span class="gb-ck">✓</span>${esc(r)}</button>`).join("") : `<p class="gb-mut">No rules yet. Add some below.</p>`}
+          ${skipRow}
         </section>
         <section class="gb-sec" id="gbSecLog"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
           <input class="gb-in" id="gbTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title || "")}">
@@ -382,8 +391,8 @@
           <div class="gb-gm"><span class="gb-mut gb-sm">How did you feel?</span><div class="gb-mood" role="group" aria-label="Mood">${Object.entries(GB.MOODS).map(([k, [e, l]]) => `<button class="${d.mood === k ? "on" : ""}" data-a="mood" data-m="${k}" aria-pressed="${d.mood === k}" title="${l}"><span>${e}</span>${l}</button>`).join("")}</div></div>
           <label class="gb-attach" id="gbTdrop"><input type="file" accept="image/*" id="gbTimg" hidden>${tradeImg ? `<img src="${tradeImg}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" data-a="clrimg" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
           <p class="gb-err" id="gbTerr"></p><button class="gb-btn gb-wide" data-a="log">Log trade</button>
-          ${today.length ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="edtrade" data-id="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
-        </section>
+          ${today.length && !off ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="edtrade" data-id="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
+        </section>${off ? `</div>` : ""}
         <section class="gb-sec"><div class="gb-row"><h4>My rules</h4><button class="gb-link" data-a="edit">${editing ? "Done" : "Edit"}</button></div>
           ${editing ? me.rules.map((r, k) => `<div class="gb-ed"><input class="gb-in" data-k="${k}" value="${esc(r)}" maxlength="70" aria-label="Rule ${k + 1}"><button data-a="delrule" data-k="${k}" aria-label="Delete rule">🗑</button></div>`).join("") : me.rules.map((r, k) => `<div class="gb-li">${k + 1}. ${esc(r)}</div>`).join("")}
           <div class="gb-ed"><input class="gb-in" id="gbNew" maxlength="70" placeholder="Add a rule, like Journal every trade"><button class="gb-btn" data-a="addrule">Add</button></div>
@@ -392,7 +401,12 @@
           <label>Name on cards<input class="gb-in" id="gbCfName" maxlength="40" value="${esc(S.config.name)}"></label>
           <div class="gb-two"><label>Check-in ping<input class="gb-in" type="time" id="gbCfCi" value="${esc(S.config.checkinTime)}"></label><label>Evening board<input class="gb-in" type="time" id="gbCfBt" value="${esc(S.config.boardTime)}"></label></div>
           <div class="gb-two"><label>Time zone<select class="gb-in" id="gbCfTz">${[["America/New_York", "Eastern"], ["America/Chicago", "Central"], ["America/Denver", "Mountain"], ["America/Phoenix", "Arizona"], ["America/Los_Angeles", "Pacific"], ["Europe/London", "UK"], ["Europe/Berlin", "Central Europe"], ["Asia/Dubai", "Gulf"], ["Asia/Kolkata", "India"], ["Australia/Sydney", "Australia East"], ["UTC", "UTC"]].concat([[S.config.tz, S.config.tz]]).filter((z, i, a) => a.findIndex((y) => y[0] === z[0]) === i).map(([v, l]) => `<option value="${esc(v)}" ${v === S.config.tz ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><label>Round length (days)<input class="gb-in" type="number" min="7" max="90" id="gbCfLen" value="${S.config.length}"></label></div>
-          <button class="gb-btn gb-wide" data-a="savecfg">Save server settings</button></section>` : ""}
+          <label>Skip days per person, each round<input class="gb-in" type="number" min="0" max="10" id="gbCfSkips" value="${S.config.skips ?? 2}"></label>
+          <button class="gb-btn gb-wide" data-a="savecfg">Save server settings</button>
+          <div class="gb-offd"><h4>Days off for everyone</h4><p class="gb-mut gb-sm">Weekends and US market holidays are already off. Add any other day, like a bank holiday.</p>
+          ${(S.config.offDays || []).map((o) => `<div class="gb-offr"><span><b>${esc(GB.niceDate(o.date))}</b> ${esc(o.why)}</span><button data-a="offdel" data-d="${esc(o.date)}" aria-label="Remove this day off">✕</button></div>`).join("")}
+          <div class="gb-two"><input class="gb-in" type="date" id="gbOffD" aria-label="Date"><input class="gb-in" id="gbOffW" maxlength="40" placeholder="Reason, like Bank holiday"></div>
+          <button class="gb-btn gb-ghost gb-wide" data-a="offadd">Add day off</button></div></section>` : ""}
         <section class="gb-sec"><h4>P&L shows</h4><p class="gb-mut gb-sm">For trades copied across more than one account.</p>
           <div class="gb-seg" role="group" aria-label="P&L shows">${[["total", "All accounts added up"], ["one", "Just one account"]].map(([k, l]) => `<button class="gb-sg ${(me.pnlShow || "total") === k ? "on win" : ""}" data-a="pshow" data-v="${k}" aria-pressed="${(me.pnlShow || "total") === k}">${l}</button>`).join("")}</div>
         </section>
@@ -415,11 +429,24 @@
         if (a === "close") return close();
         if (a === "demo") { S.me = "nqjonn"; store.set("gb_demo_me", "nqjonn"); render(S); return refresh(); }
         if (a === "tick") { await GB.toggleRule(+b.dataset.k); return refresh(); }
+        if (a === "skip" || a === "unskip") {
+          b.disabled = true;
+          if (GB.demo) { const i = S.round.day - 1; me.skipDays = a === "skip" ? [...(me.skipDays || []), i] : (me.skipDays || []).filter((x) => x !== i); me.skipsLeft = Math.max(0, (me.skipsLeft ?? 2) + (a === "skip" ? -1 : 1)); render(S); return refresh(); }
+          try { await api("skip", { on: a === "skip" }); await load(); render(S); refresh(); GB.toast(a === "skip" ? "Skip day used 🌴 Your streak is safe." : "Skip day undone. You can check in now."); } catch (e) { GB.toast(e.message, true); b.disabled = false; }
+          return;
+        }
+        if (a === "offadd" || a === "offdel") {
+          const date = a === "offadd" ? el.querySelector("#gbOffD").value : b.dataset.d, why = a === "offadd" ? el.querySelector("#gbOffW").value : "";
+          if (!date) return GB.toast("Pick a date first.", true);
+          b.disabled = true;
+          try { const r = await api("admin/offday", { date, why, on: a === "offadd" }); S.config = r.config; await load(); render(S); refresh(); GB.toast(a === "offadd" ? "Day off added. No ping or board that day." : "Day off removed."); } catch (e) { GB.toast(e.message, true); b.disabled = false; }
+          return;
+        }
         if (a === "res") { const d = draftGet(); keepTyped(d); d.result = b.dataset.r; draftSet(d); return refresh(); }
         if (a === "savecfg") {
           const v = (id) => el.querySelector(id).value;
           b.disabled = true;
-          try { await api("admin/config", { name: v("#gbCfName"), checkinTime: v("#gbCfCi"), boardTime: v("#gbCfBt"), tz: v("#gbCfTz"), length: v("#gbCfLen") }); await load(); GB.toast("Server settings saved. New length starts with the next round."); }
+          try { await api("admin/config", { name: v("#gbCfName"), checkinTime: v("#gbCfCi"), boardTime: v("#gbCfBt"), tz: v("#gbCfTz"), length: v("#gbCfLen"), skips: v("#gbCfSkips") }); await load(); GB.toast("Server settings saved. New length starts with the next round."); }
           catch (e) { GB.toast(e.message, true); }
           b.disabled = false; return;
         }
@@ -463,13 +490,17 @@
     return { open(focus) { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
       if (focus) setTimeout(() => { const sec = el.querySelector(focus === "log" ? "#gbSecLog" : "#gbSecRules"); if (sec) el.scrollTop = sec.offsetTop - 12; if (focus === "log") el.querySelector("#gbTitle")?.focus({ preventScroll: true }); }, 60); }, close, refresh, isOpen: () => open };
   })();
+  GB.niceDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  // The next trading day in this round, as "Mon, Dec 7".
+  GB.nextOn = () => { const st = new Date(S.round.start + "T12:00:00"); for (let i = S.round.day; i < S.round.length; i++) if (!(S.round.off || [])[i]) { const d = new Date(st); d.setDate(d.getDate() + i); return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); } return null; };
   GB.openProfile = (focus) => drawer.open(typeof focus === "string" ? focus : undefined);
   // The + in the menu: one sheet with the two things you do every day.
   GB.quick = () => {
     const me = GB.me(); if (!me) return drawer.open();
     const old = document.querySelector(".gb-qs"); if (old) old.remove();
     const w = document.createElement("div"); w.className = "gb-qs";
-    const p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day).length;
+    const p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day).length, off = GB.offToday(me);
+    if (off) return drawer.open();
     w.innerHTML = `<div class="gb-qsbg"></div><div class="gb-qsin" role="dialog" aria-label="Quick add"><i class="gb-qsgrab"></i>
       <button class="gb-qsb g" data-q="log"><span class="ic">＋</span><span>Log a trade<small>${today ? today + " logged today" : "Win, loss or break-even. Posts to Discord."}</small></span></button>
       <button class="gb-qsb" data-q="rules"><span class="ic">✓</span><span>Check off today's rules<small>${me.rules.length ? `${me.today.done.length} of ${me.rules.length} done · ${p}%` : "Add your rules first"}</small></span></button></div>`;
