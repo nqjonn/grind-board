@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import * as S from "./store.js";
-import { announce, syncCheckin, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, clearChannels, postWelcome } from "./bot.js";
+import { announce, syncCheckin, announceJoin, postProofFromWeb, postResult, unpostTrade, isOwner, isAdmin, clearChannels, postWelcome, client, schedule } from "./bot.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -28,6 +28,28 @@ function cookies(req) {
 function setSession(res, key) {
   res.setHeader("Set-Cookie", `${COOKIE}=${encodeURIComponent(key)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 180}${DASH.startsWith("https") ? "; Secure" : ""}`);
 }
+// ---------- which server is this for? ----------
+// The page link (?g=), the Discord Activity's server (x-gb-guild), or whoever's login key it is.
+// Nothing at all means the original server, so its links work exactly as before.
+function pickGuild(req) {
+  const g = String(req.headers["x-gb-guild"] || req.query.g || "");
+  if (g) {
+    if (S.hasGuild(g)) return g;
+    if (client.guilds?.cache?.has(g)) { S.ensureGuild(g, client.guilds.cache.get(g)?.name); return g; }
+    if (g === S.HOME) return g;
+    return { unknown: g };
+  }
+  const k = req.headers["x-gb-key"] || cookies(req)[COOKIE] || req.body?.key || req.query?.key || req.query?.k;
+  return S.guildOfKey(k) || S.HOME;
+}
+app.use((req, res, next) => {
+  const g = pickGuild(req);
+  if (typeof g === "object") {
+    if (req.path.startsWith("/api/") && !/^\/api\/(config|client-log)$/.test(req.path)) return res.status(409).json({ error: "Grind Board isn't set up in this server yet. Ask an admin to add the bot and run /setup.", notSetup: true });
+    return S.withGuild(S.HOME, next);
+  }
+  S.withGuild(g, next);
+});
 const meOf = (req) => S.byKey(req.headers["x-gb-key"]) || S.byKey(cookies(req)[COOKIE]) || S.byKey(req.body?.key || req.query?.key);
 function auth(req, res) {
   const u = meOf(req);
@@ -40,7 +62,7 @@ const states = new Map();
 app.get("/auth/login", (req, res) => {
   if (!CLIENT_ID || !CLIENT_SECRET || !DASH) return res.status(500).send("Discord login isn't set up yet. Add CLIENT_ID, CLIENT_SECRET and DASHBOARD_URL.");
   const st = crypto.randomBytes(12).toString("hex");
-  states.set(st, Date.now());
+  states.set(st, { at: Date.now(), g: S.guildId() });
   const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: "code", scope: "identify guilds.members.read", state: st, prompt: "none" });
   res.redirect(`https://discord.com/oauth2/authorize?${q}`);
 });
@@ -48,19 +70,29 @@ app.get("/auth/callback", async (req, res) => {
   try {
     const { code, state } = req.query;
     if (!code || !states.has(state)) return res.redirect("/?login=failed");
-    states.delete(state);
+    const g = states.get(state)?.g || S.HOME; states.delete(state);
+    return S.withGuild(g, () => finishLogin(req, res, code, g));
+  } catch (e) {
+    console.error(e);
+    res.redirect("/?login=failed");
+  }
+});
+async function finishLogin(req, res, code, g) {
+  const q = g === S.HOME ? "" : "g=" + encodeURIComponent(g) + "&";
+  try {
     const tok = await (await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: "authorization_code", code, redirect_uri: REDIRECT }),
     })).json();
-    if (!tok.access_token) return res.redirect("/?login=failed");
+    if (!tok.access_token) return res.redirect(`/?${q}login=failed`);
     const H = { Authorization: `Bearer ${tok.access_token}` };
     const du = await (await fetch("https://discord.com/api/users/@me", { headers: H })).json();
     let name = du.global_name || du.username;
-    if (GUILD_ID) {
-      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${GUILD_ID}/member`, { headers: H });
-      if (!mr.ok) return res.redirect("/?login=notmember"); // only people in your server can make a profile
+    const gid = S.discordId(g);
+    if (gid) {
+      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${gid}/member`, { headers: H });
+      if (!mr.ok) return res.redirect(`/?${q}login=notmember`); // only people in that server can make a profile
       const mem = await mr.json();
       name = mem.nick || name;
     }
@@ -70,12 +102,12 @@ app.get("/auth/callback", async (req, res) => {
     u.joined = true; S.save();
     if (isNew) announceJoin(u.id);
     setSession(res, u.key);
-    res.redirect("/?welcome=1#k=" + encodeURIComponent(u.key)); // the page keeps it so phones stay logged in
+    res.redirect(`/?${q}welcome=1#k=` + encodeURIComponent(u.key)); // the page keeps it so phones stay logged in
   } catch (e) {
     console.error(e);
-    res.redirect("/?login=failed");
+    res.redirect(`/?${q}login=failed`);
   }
-});
+}
 // ---------- Running inside Discord (Activity) ----------
 app.get("/api/config", (req, res) => res.json({ clientId: CLIENT_ID || null }));
 app.post("/api/client-log", (req, res) => { console.log("[activity]", JSON.stringify(req.body).slice(0, 400)); res.json({ ok: true }); });
@@ -91,8 +123,9 @@ app.post("/api/activity-token", async (req, res) => {
     const H = { Authorization: `Bearer ${tok.access_token}` };
     const du = await (await fetch("https://discord.com/api/users/@me", { headers: H })).json();
     let name = du.global_name || du.username;
-    if (GUILD_ID) {
-      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${GUILD_ID}/member`, { headers: H });
+    const gid = S.discordId();
+    if (gid) {
+      const mr = await fetch(`https://discord.com/api/users/@me/guilds/${gid}/member`, { headers: H });
       if (mr.ok) { const mem = await mr.json(); name = mem.nick || name; }
     }
     const isNew = !S.data().users[du.id]?.joined;
@@ -146,7 +179,19 @@ function saveImage(dataUrl, prefix) {
   return file;
 }
 
-app.get("/api/state", (req, res) => res.json(S.state(meOf(req)?.key)));
+app.get("/api/state", async (req, res) => {
+  const me = meOf(req), st = S.state(me?.key);
+  st.admin = me ? await isAdmin(me.id).catch(() => false) : false;
+  if (st.admin) st.config = S.publicConfig();
+  res.json(st);
+});
+// Admins: this server's settings (name, round length, times, time zone).
+app.post("/api/admin/config", async (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  if (!(await isAdmin(u.id))) return res.status(403).json({ error: "Only server admins can change this." });
+  try { const c = S.setConfig(req.body || {}); schedule(S.guildId()); res.json({ ok: true, config: c }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 // Check off rules (auto-saved on every tap). Score is rules only: a losing trade doesn't lower it.
 app.post("/api/checkin", (req, res) => {
@@ -290,7 +335,7 @@ app.post("/api/admin/wipe", async (req, res) => {
 
 app.post("/api/admin/welcome", async (req, res) => {
   const u = auth(req, res); if (!u) return;
-  if (!(await isOwner(u.id))) return res.status(403).json({ error: "Only the server owner can do this." });
+  if (!(await isAdmin(u.id))) return res.status(403).json({ error: "Only server admins can do this." });
   try { res.json(await postWelcome()); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

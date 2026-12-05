@@ -3,6 +3,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { AsyncLocalStorage } from "async_hooks";
 
 const DIR = process.env.DATA_DIR || "./data";
 const FILE = path.join(DIR, "data.json");
@@ -12,8 +13,12 @@ fs.mkdirSync(UPLOADS, { recursive: true });
 const PAL = ["#ff5a1f", "#2ee67a", "#4f8cff", "#c55cff", "#ffc93c", "#ff3b8d", "#20d3c2", "#ff8a3d"];
 export const MAX_RULES = 20;
 
-const blank = () => ({
-  config: {
+// The original server (NqJonn's Community). Anything that doesn't name a server runs as this one,
+// so the original setup behaves exactly as it did before servers were split.
+export const HOME = process.env.GUILD_ID || "home";
+
+const blank = (gid = HOME) => ({
+  config: gid === HOME ? {
     channelId: process.env.CHANNEL_ID || null,
     winsChannelId: process.env.WINS_CHANNEL_ID || null,
     lossesChannelId: process.env.LOSSES_CHANNEL_ID || null,
@@ -22,7 +27,7 @@ const blank = () => ({
     boardTime: process.env.BOARD_TIME || "21:00",
     tz: process.env.TIMEZONE || "America/Chicago",
     length: Number(process.env.ROUND_DAYS || 30),
-  },
+  } : { channelId: null, winsChannelId: null, lossesChannelId: null, breakevenChannelId: null, checkinTime: "11:00", boardTime: "20:00", tz: "America/New_York", length: 30 },
   round: null,
   users: {},
   checkins: {}, // { "YYYY-MM-DD": { userId: { done:[i], total, at, posted } } }
@@ -32,32 +37,91 @@ const blank = () => ({
   history: [],
 });
 
-let db;
+// One file holds every server: { v: 2, guilds: { [guildId]: <that server's data> } }.
+// Older files (one server, no "guilds") become the home server's data, untouched.
+let root;
 try {
-  db = JSON.parse(fs.readFileSync(FILE, "utf8"));
+  root = JSON.parse(fs.readFileSync(FILE, "utf8"));
 } catch {
-  db = blank();
+  root = null;
 }
+if (!root) root = { v: 2, guilds: { [HOME]: blank(HOME) } };
+else if (!root.guilds) {
+  try { fs.copyFileSync(FILE, path.join(DIR, "data.v1-backup.json")); } catch {}
+  root = { v: 2, guilds: { [HOME]: root } };
+}
+
+// Safety net: if GUILD_ID isn't set, the original data sits under "home". The first real server
+// the bot sees is the original one (it was only ever in one), so that ID is linked to "home".
+const norm = (gid) => (gid && HOME === "home" && root.homeId === gid ? "home" : gid);
+function claimHome(gid) {
+  if (HOME === "home" && !root.homeId && gid && gid !== "home" && !root.guilds[gid]) { root.homeId = gid; save(); return true; }
+  return false;
+}
+
+// Which server the current request / interaction / job is for.
+const ctx = new AsyncLocalStorage();
+export const guildId = () => ctx.getStore() || HOME;
+export const withGuild = (gid, fn) => { gid = norm(gid); return ctx.run(gid && root.guilds[gid] ? gid : HOME, fn); };
+export const hasGuild = (gid) => Boolean(gid && root.guilds[norm(gid)]);
+export const guildIds = () => Object.keys(root.guilds);
+// The Discord ID of a server key ("home" maps back to the real ID once known).
+export const discordId = (gid = guildId()) => (gid === "home" ? root.homeId || process.env.GUILD_ID || null : gid);
+// Add a server the first time the bot joins it (never touches an existing one).
+export function ensureGuild(gid, name) {
+  if (!gid) return null;
+  if (claimHome(gid)) return root.guilds.home;
+  gid = norm(gid);
+  if (!root.guilds[gid]) { root.guilds[gid] = blank(gid); save(); }
+  if (name && root.guilds[gid].config.name !== name && gid !== HOME) { root.guilds[gid].config.name = name; save(); }
+  return root.guilds[gid];
+}
+// Find the server a personal login key belongs to.
+export function guildOfKey(k) {
+  if (!k) return null;
+  for (const [gid, g] of Object.entries(root.guilds)) if (Object.values(g.users).some((u) => u.key === k)) return gid;
+  return null;
+}
+const D = () => root.guilds[guildId()] || root.guilds[HOME];
 
 export function save() {
   const tmp = FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.writeFileSync(tmp, JSON.stringify(root));
   fs.renameSync(tmp, FILE);
 }
-export const data = () => db;
+export const data = () => D();
+// The name shown on cards and pages.
+export const serverName = () => D().config.name || (guildId() === HOME ? "NqJonn's Community" : "Grind Board");
 
-// Wipe everything (people, rules, trades, check-ins, photos) but keep channel settings.
+// ---------- server settings (admins change these from the site or /setup) ----------
+const okTime = (t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t || "");
+const okTz = (z) => { try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return true; } catch { return false; } };
+export const publicConfig = () => { const c = D().config; return { name: serverName(), checkinTime: c.checkinTime, boardTime: c.boardTime, tz: c.tz, length: c.length, channelId: c.channelId || null }; };
+export function setConfig(b) {
+  const c = D().config;
+  if (b.name != null) { const n = String(b.name).trim().slice(0, 40); if (n) c.name = n; }
+  if (b.checkinTime != null) { if (!okTime(b.checkinTime)) throw new Error("Times need to look like 11:00 (24-hour)."); c.checkinTime = b.checkinTime; }
+  if (b.boardTime != null) { if (!okTime(b.boardTime)) throw new Error("Times need to look like 21:00 (24-hour)."); c.boardTime = b.boardTime; }
+  if (b.tz != null) { if (!okTz(b.tz)) throw new Error("That time zone isn't recognized."); c.tz = b.tz; }
+  if (b.length != null) { const n = Math.round(Number(b.length)); if (!(n >= 7 && n <= 90)) throw new Error("Rounds can be 7 to 90 days."); c.length = n; }
+  save();
+  return publicConfig();
+}
+
+// Wipe this server's people, rules, trades, check-ins and photos, but keep its channel settings.
 export function wipeAll() {
-  const keep = db.config;
-  db = blank(); db.config = keep;
-  for (const f of fs.readdirSync(UPLOADS)) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} }
+  const gid = guildId(), keep = D().config;
+  const files = new Set([...D().proofs.map((p) => p.file), ...D().trades.map((t) => t.img), ...Object.values(D().users).flatMap((u) => [u.photo, u.cardBg, u.cardVid])].filter(Boolean));
+  root.guilds[gid] = blank(gid); root.guilds[gid].config = keep;
+  if (gid === HOME && guildIds().length === 1) { for (const f of fs.readdirSync(UPLOADS)) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} } }
+  else for (const f of files) { try { fs.unlinkSync(path.join(UPLOADS, f)); } catch {} }
   save();
 }
 
 // ---------- dates (always in the crew's timezone) ----------
 export function today() {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: db.config.tz, year: "numeric", month: "2-digit", day: "2-digit",
+    timeZone: D().config.tz, year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date());
 }
 export function addDays(d, n) {
@@ -77,14 +141,21 @@ export function fmtET(hhmm) {
   const [h, m] = hhmm.split(":").map(Number);
   return fmt12(`${(h + 1) % 24}:${String(m).padStart(2, "0")}`) + " ET";
 }
+// A server's own time label: the home server keeps its ET label; others show their own zone (like "11:00 AM EST").
+export function fmtLocal(hhmm) {
+  if (guildId() === HOME) return fmtET(hhmm);
+  let z = "";
+  try { z = new Intl.DateTimeFormat("en-US", { timeZone: D().config.tz, timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value || ""; } catch {}
+  return fmt12(hhmm) + (z ? " " + z : "");
+}
 
 // ---------- rounds ----------
 export function ensureRound() {
-  if (!db.round) {
-    db.round = { number: 1, start: today(), length: db.config.length };
+  if (!D().round) {
+    D().round = { number: 1, start: today(), length: D().config.length };
     save();
   }
-  return db.round;
+  return D().round;
 }
 export const dayNum = () => diff(ensureRound().start, today()) + 1;
 export const roundOver = () => dayNum() > ensureRound().length;
@@ -95,22 +166,22 @@ export function roundDates() {
 }
 export function startNewRound() {
   const r = ensureRound();
-  db.history.push({ number: r.number, start: r.start, results: leaderboard() });
-  db.round = { number: r.number + 1, start: today(), length: db.config.length };
-  for (const u of Object.values(db.users)) u.since = today();
+  D().history.push({ number: r.number, start: r.start, results: leaderboard() });
+  D().round = { number: r.number + 1, start: today(), length: D().config.length };
+  for (const u of Object.values(D().users)) u.since = today();
   save();
-  return db.round;
+  return D().round;
 }
 
 // ---------- users ----------
 export function user(id, name, avatar) {
-  let u = db.users[id];
+  let u = D().users[id];
   if (!u) {
-    u = db.users[id] = {
+    u = D().users[id] = {
       id, name, avatar: avatar || null, photo: null, rules: [],
       key: crypto.randomBytes(16).toString("hex"),
       joined: true, since: today(), first: today(),
-      color: PAL[Object.keys(db.users).length % PAL.length],
+      color: PAL[Object.keys(D().users).length % PAL.length],
     };
     save();
   }
@@ -118,18 +189,18 @@ export function user(id, name, avatar) {
   if (avatar) u.avatar = avatar;
   return u;
 }
-export const members = () => Object.values(db.users).filter((u) => u.joined);
-export const byKey = (k) => (k ? Object.values(db.users).find((u) => u.key === k) : null);
+export const members = () => Object.values(D().users).filter((u) => u.joined);
+export const byKey = (k) => (k ? Object.values(D().users).find((u) => u.key === k) : null);
 
 // ---------- check-ins ----------
-export const getCheckin = (uid, date = today()) => db.checkins[date]?.[uid];
+export const getCheckin = (uid, date = today()) => D().checkins[date]?.[uid];
 export function setCheckin(uid, done, date = today()) {
-  const u = db.users[uid];
+  const u = D().users[uid];
   const prev = getCheckin(uid, date);
   const clean = [...new Set(done.map(Number))].filter((i) => i >= 0 && i < u.rules.length).sort((a, b) => a - b);
-  (db.checkins[date] ||= {})[uid] = { ...prev, done: clean, total: u.rules.length, at: Date.now(), posted: prev?.posted ?? -1 };
+  (D().checkins[date] ||= {})[uid] = { ...prev, done: clean, total: u.rules.length, at: Date.now(), posted: prev?.posted ?? -1 };
   save();
-  return db.checkins[date][uid];
+  return D().checkins[date][uid];
 }
 // "+$450" -> 450, "-120" -> -120, "1.2k" -> 1200, "+2R" -> null (R isn't dollars)
 export function parsePnl(s, result) {
@@ -142,21 +213,21 @@ export function parsePnl(s, result) {
   return Math.round(v * 100) / 100;
 }
 export function addTrade(uid, result, title, pnl, date = today()) {
-  db.trades ||= [];
+  D().trades ||= [];
   const t = { id: crypto.randomBytes(6).toString("hex"), userId: uid, date, result, title: (title || "").slice(0, 60), pnl: (pnl || "").slice(0, 20), pnlNum: parsePnl(pnl, result), at: Date.now() };
-  db.trades.push(t);
+  D().trades.push(t);
   save();
   return t;
 }
 // Trading result for the day: "win" | "loss" | "be" | "none". Win/loss/be also logs a trade for the P&L board.
 export function setResult(uid, result, pnl, note, date = today(), log = true) {
   if (!getCheckin(uid, date)) setCheckin(uid, [], date);
-  Object.assign(db.checkins[date][uid], { result, pnl: (pnl || "").slice(0, 20), note: (note || "").slice(0, 200) });
+  Object.assign(D().checkins[date][uid], { result, pnl: (pnl || "").slice(0, 20), note: (note || "").slice(0, 200) });
   if (log && result !== "none") addTrade(uid, result, note, pnl, date);
   save();
-  return db.checkins[date][uid];
+  return D().checkins[date][uid];
 }
-const roundTrades = (uid) => { const ds = new Set(roundDates()); return (db.trades || []).filter((t) => t.userId === uid && ds.has(t.date)); };
+const roundTrades = (uid) => { const ds = new Set(roundDates()); return (D().trades || []).filter((t) => t.userId === uid && ds.has(t.date)); };
 export function record(uid) {
   const r = { w: 0, l: 0, be: 0 };
   for (const t of roundTrades(uid)) { if (t.result === "win") r.w++; else if (t.result === "loss") r.l++; else if (t.result === "be") r.be++; }
@@ -166,13 +237,13 @@ export function record(uid) {
 export const accts = (t) => Math.max(1, Math.min(50, parseInt(t.accounts) || 1));
 export function eff(t) {
   if (t.pnlNum == null) return null;
-  const u = db.users[t.userId];
+  const u = D().users[t.userId];
   return Math.round(t.pnlNum * (u?.pnlShow === "one" ? 1 : accts(t)) * 100) / 100;
 }
 export const pnlTotal = (uid) => Math.round(roundTrades(uid).reduce((a, t) => a + (eff(t) || 0), 0) * 100) / 100;
 
 export function pctFor(uid, date) {
-  const u = db.users[uid];
+  const u = D().users[uid];
   if (u && date < u.since) return null;
   const c = getCheckin(uid, date);
   if (!c) return date >= today() ? null : 0; // no check-in on a past day = missed
@@ -196,39 +267,39 @@ export const leaderboard = () =>
     .sort((a, b) => b.avg - a.avg || b.streak - a.streak);
 
 // ---------- "Notify me" list for upcoming features ----------
-export function joinWaitlist(uid) { db.waitlist ||= []; if (!db.waitlist.includes(uid)) { db.waitlist.push(uid); save(); } return db.waitlist.length; }
+export function joinWaitlist(uid) { D().waitlist ||= []; if (!D().waitlist.includes(uid)) { D().waitlist.push(uid); save(); } return D().waitlist.length; }
 
 // ---------- feed + proof ----------
 // key lets a feed line be taken back or reworded later (a deleted trade, a perfect day that's no longer perfect).
-export function unfeed(key) { const n = db.feed.length; db.feed = db.feed.filter((f) => f.key !== key); if (db.feed.length !== n) save(); }
-export function refeed(key, text) { const f = db.feed.find((x) => x.key === key); if (f) { f.text = text; save(); } }
+export function unfeed(key) { const n = D().feed.length; D().feed = D().feed.filter((f) => f.key !== key); if (D().feed.length !== n) save(); }
+export function refeed(key, text) { const f = D().feed.find((x) => x.key === key); if (f) { f.text = text; save(); } }
 export function feed(uid, text, key) {
-  db.feed.unshift({ userId: uid, text, at: Date.now(), ...(key ? { key } : {}) });
-  db.feed = db.feed.slice(0, 40);
+  D().feed.unshift({ userId: uid, text, at: Date.now(), ...(key ? { key } : {}) });
+  D().feed = D().feed.slice(0, 40);
   save();
 }
 export function addProof(uid, file, caption) {
   const p = { id: crypto.randomBytes(6).toString("hex"), userId: uid, file, caption: (caption || "").slice(0, 140), date: today(), at: Date.now() };
-  db.proofs.push(p);
+  D().proofs.push(p);
   save();
   return p;
 }
 export const proofOut = (p) => ({ id: p.id, userId: p.userId, caption: p.caption, url: "uploads/" + p.file, at: p.at });
 
 // ---------- all-time stats (every round since someone joined) ----------
-const roundsList = () => [...(db.history || []).map((h) => ({ number: h.number, start: h.start })), { number: ensureRound().number, start: ensureRound().start }].sort((a, b) => (a.start < b.start ? -1 : 1));
+const roundsList = () => [...(D().history || []).map((h) => ({ number: h.number, start: h.start })), { number: ensureRound().number, start: ensureRound().start }].sort((a, b) => (a.start < b.start ? -1 : 1));
 function roundOf(date, rs) { let r = rs[0]; for (const x of rs) if (x.start <= date) r = x; return r; }
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 function firstDate(u) {
   if (u.first) return u.first;
   let f = u.since || today();
-  for (const d of Object.keys(db.checkins)) if (db.checkins[d][u.id] && d < f) f = d;
-  for (const t of db.trades || []) if (t.userId === u.id && t.date < f) f = t.date;
+  for (const d of Object.keys(D().checkins)) if (D().checkins[d][u.id] && d < f) f = d;
+  for (const t of D().trades || []) if (t.userId === u.id && t.date < f) f = t.date;
   return f;
 }
 export function allTime(uid) {
-  const u = db.users[uid], t = today(), rs = roundsList(), first = firstDate(u);
-  const tr = (db.trades || []).filter((x) => x.userId === uid);
+  const u = D().users[uid], t = today(), rs = roundsList(), first = firstDate(u);
+  const tr = (D().trades || []).filter((x) => x.userId === uid);
   const rec = { w: 0, l: 0, be: 0 }; let pnl = 0; const byDate = {};
   const years = {}; const Y = (d) => (years[d.slice(0, 4)] ||= { pnl: 0, w: 0, l: 0, be: 0, perfect: 0, sum: 0, n: 0 });
   for (const x of tr) { if (x.result === "win") rec.w++; else if (x.result === "loss") rec.l++; else if (x.result === "be") rec.be++; pnl += eff(x) || 0; byDate[x.date] = (byDate[x.date] || 0) + (eff(x) || 0);
@@ -257,7 +328,7 @@ export function allTime(uid) {
 // ---------- badges (all time, small and earned) ----------
 const weekKey = (d) => { const x = new Date(d + "T12:00:00Z"); const k = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - k); return x.toISOString().slice(0, 10); };
 export function badges(uid, at = allTime(uid)) {
-  const tr = (db.trades || []).filter((t) => t.userId === uid).sort((a, b) => a.at - b.at);
+  const tr = (D().trades || []).filter((t) => t.userId === uid).sort((a, b) => a.at - b.at);
   const out = [];
   let run = 0, sniper = false;
   for (const t of tr) { if (t.result === "win") { run++; if (run >= 5) sniper = true; } else if (t.result === "loss") run = 0; }
@@ -273,7 +344,7 @@ export function badges(uid, at = allTime(uid)) {
 // The screenshot logged with a trade (older trades: the proof photo posted within a minute of it).
 function tradeImg(t) {
   if (t.img) return "uploads/" + t.img;
-  const p = db.proofs.find((p) => p.userId === t.userId && Math.abs(p.at - t.at) < 60000);
+  const p = D().proofs.find((p) => p.userId === t.userId && Math.abs(p.at - t.at) < 60000);
   return p ? "uploads/" + p.file : null;
 }
 
@@ -285,12 +356,13 @@ export function state(key) {
   return {
     round: { number: r.number, start: r.start, length: r.length, day: Math.max(1, Math.min(dayNum(), r.length)) },
     roundsPlayed: roundsList().length,
-    checkinTime: fmtET(db.config.checkinTime),
+    checkinTime: fmtLocal(D().config.checkinTime),
+    server: { id: guildId(), name: serverName(), home: guildId() === HOME },
     members: members().map((u) => ({
       id: u.id,
       name: u.name,
       color: u.color,
-      avatar: u.photo ? "uploads/" + u.photo : u.avatar ? "av/" + u.id : null,
+      avatar: u.photo ? "uploads/" + u.photo : u.avatar ? "av/" + u.id + (guildId() === HOME ? "" : "?g=" + guildId()) : null,
       cardBg: u.cardBg ? "uploads/" + u.cardBg : null,
       cardVid: u.cardVid ? "uploads/" + u.cardVid : null,
       rules: u.rules,
@@ -304,9 +376,9 @@ export function state(key) {
       pnlShow: u.pnlShow === "one" ? "one" : "total",
       trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null, posted: Boolean(t.msgId) })),
     })),
-    proofs: db.proofs.slice(-300).map(proofOut),
-    feed: db.feed.slice(0, 20),
-    waitlist: { count: (db.waitlist || []).length, me: Boolean(me && (db.waitlist || []).includes(me.id)) },
+    proofs: D().proofs.slice(-300).map(proofOut),
+    feed: D().feed.slice(0, 20),
+    waitlist: { count: (D().waitlist || []).length, me: Boolean(me && (D().waitlist || []).includes(me.id)) },
     me: me?.id || null,
     login: Boolean(process.env.CLIENT_ID && process.env.CLIENT_SECRET),
   };

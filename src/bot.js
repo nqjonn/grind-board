@@ -150,9 +150,10 @@ const pending = new Map();
 export function syncCheckin(uid) {
   const c = S.getCheckin(uid); if (!c) return;
   const pct = c.total ? Math.round((c.done.length / c.total) * 100) : 0;
-  clearTimeout(pending.get(uid));
-  const run = () => { pending.delete(uid); announce(uid).catch(console.error); };
-  if (pct === 100 || c.posted === 100) run(); else pending.set(uid, setTimeout(run, 25000));
+  const pk = S.guildId() + ":" + uid; // the same person can be in more than one server
+  clearTimeout(pending.get(pk));
+  const run = () => { pending.delete(pk); announce(uid).catch(console.error); };
+  if (pct === 100 || c.posted === 100) run(); else pending.set(pk, setTimeout(run, 25000));
 }
 export const unannounce = syncCheckin;
 
@@ -225,19 +226,25 @@ export async function postBoard(final = false) {
   }
 }
 
-let jobs = [];
-export function schedule() {
-  jobs.forEach((j) => j.stop());
-  const { checkinTime, boardTime, tz } = S.data().config;
-  const cronOf = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${m} ${h} * * *`; };
-  jobs = [
-    cron.schedule(cronOf(checkinTime), () => postCheckin().catch(console.error), { timezone: tz }),
-    cron.schedule(cronOf(boardTime), () => postBoard(S.dayNum() === S.ensureRound().length).catch(console.error), { timezone: tz }),
-  ];
-  console.log(`Scheduled check-in ${checkinTime}, board ${boardTime} (${tz})`);
+// Each server posts on its own clock (its own times and time zone).
+const jobs = new Map();
+export function schedule(gid) {
+  if (!gid) { for (const g of S.guildIds()) schedule(g); return; }
+  (jobs.get(gid) || []).forEach((j) => j.stop());
+  S.withGuild(gid, () => {
+    const { checkinTime, boardTime, tz } = S.data().config;
+    const cronOf = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${m} ${h} * * *`; };
+    const run = (fn) => () => S.withGuild(gid, () => fn().catch(console.error));
+    jobs.set(gid, [
+      cron.schedule(cronOf(checkinTime), run(() => postCheckin()), { timezone: tz }),
+      cron.schedule(cronOf(boardTime), run(() => postBoard(S.dayNum() === S.ensureRound().length)), { timezone: tz }),
+    ]);
+    console.log(`[${gid}] check-in ${checkinTime}, board ${boardTime} (${tz})`);
+  });
 }
 
 // ---------- slash commands ----------
+const TZS = [["Eastern (New York)", "America/New_York"], ["Central (Chicago)", "America/Chicago"], ["Mountain (Denver)", "America/Denver"], ["Arizona (Phoenix)", "America/Phoenix"], ["Pacific (Los Angeles)", "America/Los_Angeles"], ["UK (London)", "Europe/London"], ["Central Europe (Berlin)", "Europe/Berlin"], ["Gulf (Dubai)", "Asia/Dubai"], ["India (Kolkata)", "Asia/Kolkata"], ["Australia East (Sydney)", "Australia/Sydney"], ["UTC", "UTC"]];
 const timeOpt = (o, n, d) => o.setName(n).setDescription(d + " (24h, like 15:30)");
 export const commands = [
   new SlashCommandBuilder().setName("rules").setDescription("Your personal daily rules")
@@ -254,9 +261,11 @@ export const commands = [
   new SlashCommandBuilder().setName("board").setDescription("Post today's board now"),
   new SlashCommandBuilder().setName("mylink").setDescription("Get your personal dashboard link"),
   new SlashCommandBuilder().setName("leave").setDescription("Leave the board (your history stays)"),
-  new SlashCommandBuilder().setName("setup").setDescription("Admin: set the channel and times")
+  new SlashCommandBuilder().setName("setup").setDescription("Admin: set up Grind Board (run with no options to create everything)")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addChannelOption((o) => o.setName("channel").setDescription("Where the bot posts").addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addRoleOption((o) => o.setName("role").setDescription("Who can see Grind Board (leave empty to keep it private to admins for now)"))
+    .addStringOption((o) => o.setName("timezone").setDescription("Your crew's time zone").addChoices(...TZS.map(([name, value]) => ({ name, value }))))
+    .addChannelOption((o) => o.setName("channel").setDescription("Use an existing channel for posts instead").addChannelTypes(ChannelType.GuildText))
     .addChannelOption((o) => o.setName("wins_channel").setDescription("Where wins get posted").addChannelTypes(ChannelType.GuildText))
     .addChannelOption((o) => o.setName("losses_channel").setDescription("Where losses get posted").addChannelTypes(ChannelType.GuildText))
     .addChannelOption((o) => o.setName("breakeven_channel").setDescription("Where break-even trades get posted").addChannelTypes(ChannelType.GuildText))
@@ -331,16 +340,46 @@ async function onCommand(i) {
       const c = S.data().config;
       const ct = i.options.getString("checkin_time"), bt = i.options.getString("board_time");
       if ((ct && !okTime(ct)) || (bt && !okTime(bt))) return eph("Times need to look like 15:30 (24-hour).");
-      c.channelId = i.options.getChannel("channel").id;
+      const tz = i.options.getString("timezone"), role = i.options.getRole("role");
+      const picked = i.options.getChannel("channel");
       if (ct) c.checkinTime = ct;
       if (bt) c.boardTime = bt;
-      const wc = i.options.getChannel("wins_channel"), lc = i.options.getChannel("losses_channel");
-      if (wc) c.winsChannelId = wc.id;
-      if (lc) c.lossesChannelId = lc.id;
-      const bc = i.options.getChannel("breakeven_channel");
-      if (bc) c.breakevenChannelId = bc.id;
-      S.save(); schedule();
-      return eph(`Set. Posts go to <#${c.channelId}>. Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).${c.winsChannelId ? ` Wins → <#${c.winsChannelId}>.` : ""}${c.lossesChannelId ? ` Losses → <#${c.lossesChannelId}>.` : ""}${c.breakevenChannelId ? ` Break-even → <#${c.breakevenChannelId}>.` : ""}`);
+      if (tz) c.tz = tz;
+      if (picked) {
+        // The original way: point Grind Board at channels that already exist.
+        c.channelId = picked.id;
+        const wc = i.options.getChannel("wins_channel"), lc = i.options.getChannel("losses_channel"), bc = i.options.getChannel("breakeven_channel");
+        if (wc) c.winsChannelId = wc.id;
+        if (lc) c.lossesChannelId = lc.id;
+        if (bc) c.breakevenChannelId = bc.id;
+        S.save(); schedule(S.guildId());
+        return eph(`Set. Posts go to <#${c.channelId}>. Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).${c.winsChannelId ? ` Wins → <#${c.winsChannelId}>.` : ""}${c.lossesChannelId ? ` Losses → <#${c.lossesChannelId}>.` : ""}${c.breakevenChannelId ? ` Break-even → <#${c.breakevenChannelId}>.` : ""}`);
+      }
+      // Already set up: never build a second copy. Only apply the times / time zone / role.
+      const existing = c.channelId ? await client.channels.fetch(c.channelId).catch(() => null) : null;
+      if (existing) {
+        if (role && existing.parent) await existing.parent.permissionOverwrites.edit(role.id, { ViewChannel: true }).catch(() => {});
+        S.save(); schedule(S.guildId());
+        return eph(`Grind Board is already set up in <#${c.channelId}>.${role ? ` ${role} can see it now.` : ""} Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).`);
+      }
+      if (c.channelId) {
+        // Set up before, but that channel can't be reached right now: don't risk a duplicate.
+        S.save(); schedule(S.guildId());
+        return eph(`Grind Board was already set up here, but I can't reach its channel right now. If it was deleted, run \`/setup channel:#a-channel\` to point me at a new one.`);
+      }
+      await i.deferReply({ ephemeral: true });
+      try {
+        const made = await buildChannels(i.guild, role);
+        Object.assign(c, { channelId: made.board.id, winsChannelId: made.wins.id, lossesChannelId: made.losses.id, breakevenChannelId: made.be.id, name: c.name || i.guild.name });
+        S.save(); schedule(S.guildId());
+        await postWelcome().catch((e) => console.error("welcome", e.message));
+        return i.editReply(`🔥 **Grind Board is set up.**\nI made the **🔥│GRIND BOARD** category with <#${made.how.id}>, <#${made.board.id}>, <#${made.wins.id}>, <#${made.losses.id}> and <#${made.be.id}>.\n\n` +
+          (role ? `${role} can see it.` : "It's **private to admins** for now. When you're ready, run `/setup role:@YourMemberRole` to open it up.") +
+          `\nDaily check-in ping at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}). Change these with \`/setup\` or in the site's settings.`);
+      } catch (e) {
+        console.error("setup", e);
+        return i.editReply(`Couldn't create the channels: ${e.message}\nMake sure I have **Manage Channels** and **Manage Roles**, then run \`/setup\` again.`);
+      }
     }
     case "newround": {
       const r = S.startNewRound();
@@ -355,7 +394,7 @@ async function onButton(i) {
   const u = who(i);
   if (i.customId === "launch") {
     try { await client.rest.post(Routes.interactionCallback(i.id, i.token), { body: { type: 12 } }); }
-    catch (e) { console.error("launch", e.message); await i.reply({ ephemeral: true, content: DASH ? `Open it here (logs you in with Discord): ${DASH}/auth/login` : "Couldn't open Grind Board." }).catch(() => {}); }
+    catch (e) { console.error("launch", e.message); await i.reply({ ephemeral: true, content: DASH ? `Open it here (logs you in with Discord): ${DASH}/auth/login${S.guildId() === S.HOME ? "" : "?g=" + S.guildId()}` : "Couldn't open Grind Board." }).catch(() => {}); }
     return;
   }
   if (i.customId === "open") {
@@ -386,7 +425,11 @@ async function onButton(i) {
   }
 }
 
-client.on(Events.InteractionCreate, async (i) => {
+client.on(Events.InteractionCreate, (i) => {
+  if (i.guildId) S.ensureGuild(i.guildId, i.guild?.name);
+  return S.withGuild(i.guildId || S.HOME, () => onInteraction(i));
+});
+async function onInteraction(i) {
   try {
     if (i.isChatInputCommand()) await onCommand(i);
     else if (i.isButton()) await onButton(i);
@@ -405,27 +448,38 @@ client.on(Events.InteractionCreate, async (i) => {
     const msg = { content: "Something went wrong. Try again.", ephemeral: true };
     if (i.deferred || i.replied) i.followUp(msg).catch(() => {}); else i.reply(msg).catch(() => {});
   }
-});
+}
 
 client.once(Events.ClientReady, async (c) => {
   console.log(`Logged in as ${c.user.tag}`);
-  const guild = process.env.GUILD_ID;
-  if (guild) await c.application.commands.set(commands, guild);
-  else await c.application.commands.set(commands);
-  console.log("Slash commands registered");
-  S.ensureRound();
+  // Commands are registered per server (instant, and no duplicates in the original server).
+  for (const g of c.guilds.cache.values()) {
+    S.ensureGuild(g.id, g.name);
+    await c.application.commands.set(commands, g.id).catch((e) => console.error("commands", g.id, e.message));
+  }
+  console.log(`Slash commands registered in ${c.guilds.cache.size} server(s)`);
+  S.withGuild(S.HOME, () => S.ensureRound());
   schedule();
 });
+// Added to a new server: give it commands and its own clock. Its data starts empty.
+client.on(Events.GuildCreate, async (g) => {
+  S.ensureGuild(g.id, g.name);
+  await client.application.commands.set(commands, g.id).catch((e) => console.error("commands", g.id, e.message));
+  schedule(g.id);
+  console.log(`Joined server ${g.name} (${g.id})`);
+});
+// Removed from a server: stop its posts but keep its data in case they add it back.
+client.on(Events.GuildDelete, (g) => { (jobs.get(g.id) || []).forEach((j) => j.stop()); jobs.delete(g.id); });
 
 // Used by the website when someone posts proof there.
 // Owner-only: post the welcome / how-it-works guide (text + 6 images) and pin it.
 const WELCOME_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "public", "welcome");
 export async function postWelcome() {
-  const g = await client.guilds.fetch(process.env.GUILD_ID);
+  const g = await client.guilds.fetch(S.discordId());
   const chs = await g.channels.fetch();
   const ch = chs.find((c) => c && c.isTextBased?.() && /how-it-works/.test(c.name));
   if (!ch) throw new Error("No how-it-works channel found.");
-  const files = [0, 1, 2, 3, 4, 5].map((i) => new AttachmentBuilder(fs.readFileSync(path.join(WELCOME_DIR, `grind-board-${i}.png`)), { name: `grind-board-${i}.png` }));
+  const files = (S.guildId() === S.HOME ? [0, 1, 2, 3, 4, 5] : [1, 2, 3, 4, 5]).map((i) => new AttachmentBuilder(fs.readFileSync(path.join(WELCOME_DIR, `grind-board-${i}.png`)), { name: `grind-board-${i}.png` }));
   // Remove the bot's earlier welcome posts so it never doubles up.
   try { const old = await ch.messages.fetch({ limit: 50 }); for (const m of old.values()) if (m.author.id === client.user.id) await m.delete().catch(() => {}); } catch {}
   // One embed per slide shows each image full width (a plain gallery crops them).
@@ -449,9 +503,34 @@ export async function postWelcome() {
   return { channel: ch.name, pinned };
 }
 
+// /setup with no channel: build the private category and its channels.
+async function buildChannels(guild, role) {
+  const me = guild.members.me || (await guild.members.fetchMe());
+  if (!me.permissions.has(PermissionFlagsBits.ManageChannels) || !me.permissions.has(PermissionFlagsBits.ManageRoles)) throw new Error("I'm missing Manage Channels or Manage Roles.");
+  const P = PermissionFlagsBits;
+  const bot = { id: me.id, allow: [P.ViewChannel, P.SendMessages, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.ManageMessages, P.ManageChannels, P.ManageRoles] };
+  const base = [{ id: guild.roles.everyone.id, deny: [P.ViewChannel] }, bot, ...(role ? [{ id: role.id, allow: [P.ViewChannel] }] : [])];
+  const cat = await guild.channels.create({ name: "🔥│GRIND BOARD", type: ChannelType.GuildCategory, permissionOverwrites: base });
+  const mk = (name, extra = []) => guild.channels.create({ name, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: [...base, ...extra] });
+  const how = await mk("📌│how-it-works", [{ id: guild.roles.everyone.id, deny: [P.ViewChannel, P.SendMessages] }, ...(role ? [{ id: role.id, allow: [P.ViewChannel], deny: [P.SendMessages] }] : [])]);
+  const board = await mk("🔥│grind-board"), wins = await mk("🟢│grind-wins"), losses = await mk("🔴│grind-losses"), be = await mk("⚪│grind-breakeven");
+  return { cat, how, board, wins, losses, be };
+}
+
 // Owner-only: delete recent messages in the board, wins and losses channels.
+const curGuild = () => client.guilds.fetch(S.discordId());
 export async function isOwner(uid) {
-  try { const g = await client.guilds.fetch(process.env.GUILD_ID); return g.ownerId === uid; } catch { return false; }
+  try { const g = await curGuild(); return g.ownerId === uid; } catch { return false; }
+}
+// Owner, or anyone with Manage Server / Administrator in this server.
+const adminCache = new Map();
+export async function isAdmin(uid) {
+  const k = S.guildId() + ":" + uid, hit = adminCache.get(k);
+  if (hit && Date.now() - hit.at < 5 * 60e3) return hit.v;
+  let v = false;
+  try { const g = await curGuild(); if (g.ownerId === uid) v = true; else { const m = await g.members.fetch(uid); v = m.permissions.has(PermissionFlagsBits.ManageGuild) || m.permissions.has(PermissionFlagsBits.Administrator); } } catch {}
+  adminCache.set(k, { v, at: Date.now() });
+  return v;
 }
 export async function clearChannels() {
   const c = S.data().config, out = {};
