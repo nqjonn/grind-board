@@ -172,7 +172,7 @@
     const url = URL.createObjectURL(file);
     const im = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = url; });
     if (!im) { URL.revokeObjectURL(url); GB.toast("Couldn't read that image.", true); return resolve(null); }
-    const w = document.createElement("div"); w.className = "gb-ov";
+    const w = document.createElement("div"); w.className = "gb-ov2";
     w.innerHTML = `<div class="gb-ovin" role="dialog" aria-label="${esc(title)}"><h3 class="gb-h">${esc(title)}</h3><p class="gb-mut gb-sm">Drag to move. Pinch or use the slider to zoom.</p>
       <div class="gb-crop ${round ? "round" : ""}" style="aspect-ratio:${aspect}"><canvas></canvas><i></i></div>
       <input type="range" class="gb-zoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
@@ -491,7 +491,36 @@
   };
   function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
   // Person popup: rules, stats, trades and photos.
+  // Your profile: tap your picture anywhere. Change your photo, see your numbers for 30 days, this year or all time.
+  GB.showMe = (range) => {
+    const me = GB.me(); if (!me) return drawer.open();
+    const R = range || "round", yr = String(new Date().getFullYear());
+    const days = (me.days || []).filter((v) => v != null);
+    const at = me.allTime || {}, Yd = (at.years || {})[yr] || { pnl: 0, record: { w: 0, l: 0, be: 0 }, rate: 0, perfect: 0, days: 0, rules: 0 };
+    const rec = GB.rec(me);
+    const d = R === "round"
+      ? { pnl: GB.pnl(me), w: rec.w, l: rec.l, be: rec.be || 0, rate: GB.winRate(me), perfect: days.filter((v) => v === 100).length, rules: days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : 0, streak: GB.best(me), sub: `Round ${S.round.number} · day ${S.round.day} of ${S.round.length}` }
+      : R === "year" ? { pnl: Yd.pnl, w: Yd.record.w, l: Yd.record.l, be: Yd.record.be, rate: Yd.rate, perfect: Yd.perfect, rules: Yd.rules, streak: null, sub: `${yr} so far` }
+      : { pnl: at.pnl || 0, w: (at.record || {}).w || 0, l: (at.record || {}).l || 0, be: (at.record || {}).be || 0, rate: at.rate || 0, perfect: at.perfect || 0, rules: at.rules || 0, streak: at.bestStreak || 0, sub: at.since ? `Since ${new Date(at.since + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : "All time" };
+    const tile = (l, v, s2) => `<div class="gb-mst"><span>${l}</span><b>${v}</b>${s2 ? `<small>${s2}</small>` : ""}</div>`;
+    modal(`<div class="gb-me">
+      <div class="gb-mehd"><label class="gb-meav" title="Change photo">${GB.avatar(me, 84)}<span class="gb-mecam" aria-hidden="true">📷</span><input type="file" accept="image/*" id="gbMeAv" hidden></label>
+        <div><h3 class="gb-h">${esc(me.name)}${GB.flame(me)}</h3><span class="gb-mut gb-sm">Tap your photo to change it</span>${GB.badgeRow(me, true)}</div></div>
+      <div class="gb-seg gb-merange" role="group" aria-label="Range">${[["round", "30 days"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<button class="gb-sg ${R === k ? "on win" : ""}" data-r="${k}" aria-pressed="${R === k}">${l}</button>`).join("")}</div>
+      <div class="gb-mepnl ${d.pnl < 0 ? "neg" : ""}"><span>P&L · ${esc(d.sub)}</span><b>${GB.money(d.pnl)}</b></div>
+      <div class="gb-megrid">${tile("W–L", `${d.w}–${d.l}`, `${d.rate}% win rate${d.be ? ` · ${d.be} BE` : ""}`)}${tile("Perfect days", d.perfect, `${d.rules}% avg rules`)}${tile("Trades", d.w + d.l + d.be)}${d.streak != null ? tile("Best streak", `${d.streak} 🔥`, "days in a row") : tile("Streak now", `${GB.streak(me)} 🔥`, "days in a row")}</div>
+      <div class="gb-meact"><button class="gb-btn gb-ghost" id="gbMeCard">📸 P&L card</button><button class="gb-btn gb-ghost" id="gbMeSet">⚙️ Settings</button></div></div>`);
+    document.querySelectorAll(".gb-merange [data-r]").forEach((b) => (b.onclick = () => GB.showMe(b.dataset.r)));
+    document.getElementById("gbMeCard").onclick = () => GB.showPnlCard(me);
+    document.getElementById("gbMeSet").onclick = () => { closeModal(); drawer.open(); };
+    document.getElementById("gbMeAv").onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      const url = await GB.cropImage(f, { aspect: 1, round: true, out: 512, title: "Crop your profile photo" }); if (!url) return;
+      try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); GB.showMe(R); GB.toast("Profile photo updated"); } catch (err) { GB.toast(err.message, true); }
+    };
+  };
   GB.showPerson = (id) => {
+    if (GB.me() && String(id) === String(GB.me().id)) return GB.showMe();
     const m = GB.byId(id), ps = S.proofs.filter((p) => p.userId === id).sort((a, b) => b.at - a.at), tr = [...m.trades].sort((a, b) => b.at - a.at).slice(0, 6), mine = S.me === id;
     modal(`<div class="gb-drh" style="border:0">${GB.avatar(m, 64)}<div><h3 class="gb-h">${esc(m.name)}${GB.flame(m)}</h3><span class="gb-mut">${GB.streak(m)}-day streak · best ${GB.best(m)}</span>${GB.badgeRow(m, true)}</div></div>
       <div class="gb-grid2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 4px">${[["Rules", GB.avg(m) + "%"], ["P&L", GB.money(GB.pnl(m))], ["W–L", GB.rec(m).w + "–" + GB.rec(m).l], ["Win rate", GB.winRate(m) + "%"]].map(([l, v]) => `<div class="gb-tr" style="display:block"><span class="gb-mut gb-sm">${l}</span><b style="display:block;font-size:20px">${v}</b></div>`).join("")}</div>

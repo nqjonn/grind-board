@@ -10,7 +10,7 @@
 </style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="gb.css?v=26">
+<link rel="stylesheet" href="gb.css?v=27">
 <style>
 /* VOICE: bright, bouncy, friendly pressure, a fitness app for traders
    IDEA: an activity-rings app: each trader closes their ring by following rules
@@ -271,8 +271,8 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
 
-<script src="gb.js?v=20"></script>
-<script src="gb-cards.js?v=22"></script>
+<script src="gb.js?v=21"></script>
+<script src="gb-cards.js?v=23"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
@@ -281,7 +281,7 @@ const ring=(r,p,col,w=12)=>{const C=2*Math.PI*r;return `<circle class="ring-bg" 
 function render(st){S=st;S.members.forEach(m=>m.color="#f4f4f5");drawTape();drawFin();const R=S.round,ms=S.members,me=GB.me();
  $("rnd").textContent=`Round ${R.number} · check-in ${S.checkinTime||"3:30 PM CT"}`;GB.count($("dn"),R.day);$("dl").textContent=R.length;
  $("track").innerHTML=Array.from({length:R.length},(_,i)=>`<i class="${i<R.day-1?'on':i===R.day-1?'now':''}"></i>`).join("");
- $("me").className="pb"+(me?"":" lo");$("me").innerHTML=me?`${GB.avatar(me,32)}${E(me.name)}`:"Log in";$("me").onclick=GB.openProfile;
+ $("me").className="pb"+(me?"":" lo");$("me").innerHTML=me?`${GB.avatar(me,32)}${E(me.name)}`:"Log in";$("me").onclick=()=>GB.me()?GB.showMe():GB.openProfile();
  const done=ms.filter(m=>m.today.done.length).length,perf=ms.filter(m=>GB.pct(m)===100).length,avgP=Math.round(ms.reduce((a,m)=>a+GB.pct(m),0)/(ms.length||1));
  const C=(r,p,col)=>{const c=2*Math.PI*r;return `<circle cx="75" cy="75" r="${r}" fill="none" stroke="#1c1c1f" stroke-width="14"/><circle class="ring-fg" cx="75" cy="75" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-o="${c*(1-p/100)}" transform="rotate(-90 75 75)"/>`};
  $("stk").innerHTML=C(64,done/(ms.length||1)*100,"#f4f4f5")+C(46,perf/(ms.length||1)*100,"#2ee88a")+C(28,avgP,"#6b6b72");

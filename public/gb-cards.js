@@ -255,7 +255,7 @@
       v.pause(); v.remove();
       let len = Math.min(DUR, dur), start = 0;
       const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
-      const w = document.createElement("div"); w.className = "gb-ov";
+      const w = document.createElement("div"); w.className = "gb-ov2";
       w.innerHTML = `<div class="gb-ovin" role="dialog" aria-label="Trim your video"><h3 class="gb-h">Trim your video</h3><p class="gb-mut gb-sm">Slide to pick the part you want. Cards use up to 5 seconds.</p>
         <video class="gb-trimv" src="${url}" muted playsinline autoplay></video>
         <div class="gb-trim"><div class="gb-trimbar"><i class="win"></i><b class="ph"></b></div><input type="range" min="0" max="${Math.max(0, dur - len).toFixed(2)}" step="0.05" value="0" aria-label="Start time"></div>
