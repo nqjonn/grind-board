@@ -151,7 +151,7 @@
   GB._kept = { details, background, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
 
   // Tap your P&L card: the same show, with your round totals.
-  GB.keptRound = (m = GB.me()) => m && GB.keptPop({ summary: true }, m);
+  GB.keptRound = (m = GB.me()) => m && (GB.openLog && m === GB.me() ? GB.openLog({ card: true }) : GB.keptPop({ summary: true }, m));
   GB.keptPop = async (t, m = GB.me()) => {
     if (!m || !t) return;
     if (!styled) { const s = document.createElement("style"); s.textContent = css; document.head.append(s); styled = true; }
@@ -167,7 +167,7 @@
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
 <div class="ctl"><div class="sw">${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary || t.range ? `<button data-k="more">More styles</button>` : ""}<button data-k="done">Done</button></div></div></div>
+<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div></div></div>
 <button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");
@@ -204,7 +204,7 @@
     el.addEventListener("click", async (e) => {
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
       if (k === "done") return close();
-      if (k === "more") { close(); return GB.showPnlCard && GB.showPnlCard(m); }
+      if (k === "more") { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
       if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; paint(cv, bg, st, d, avatar, 1, 1); try { await GB.saveImage(cv.toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });
   };
