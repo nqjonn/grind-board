@@ -91,7 +91,7 @@ export function save() {
 }
 export const data = () => D();
 // The name shown on cards and pages.
-export const serverName = () => D().config.name || (guildId() === HOME ? "NqJonn's Community" : "Grind Board");
+export const serverName = () => D().config.name || (guildId() === HOME ? "NqJonn's Community" : "Kept");
 
 // ---------- server settings (admins change these from the site or /setup) ----------
 const okTime = (t) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t || "");

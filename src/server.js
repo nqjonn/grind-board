@@ -45,7 +45,7 @@ function pickGuild(req) {
 app.use((req, res, next) => {
   const g = pickGuild(req);
   if (typeof g === "object") {
-    if (req.path.startsWith("/api/") && !/^\/api\/(config|client-log)$/.test(req.path)) return res.status(409).json({ error: "Grind Board isn't set up in this server yet. Ask an admin to add the bot and run /setup.", notSetup: true });
+    if (req.path.startsWith("/api/") && !/^\/api\/(config|client-log)$/.test(req.path)) return res.status(409).json({ error: "Kept isn't set up in this server yet. Ask an admin to add the Kept bot and run /setup.", notSetup: true });
     return S.withGuild(S.HOME, next);
   }
   S.withGuild(g, next);
@@ -111,7 +111,7 @@ async function finishLogin(req, res, code, g) {
 // ---------- Running inside Discord (Activity) ----------
 app.get("/api/config", (req, res) => res.json({ clientId: CLIENT_ID || null }));
 app.post("/api/client-log", (req, res) => { console.log("[activity]", JSON.stringify(req.body).slice(0, 400)); res.json({ ok: true }); });
-// The Activity gets a one-time code from Discord; we swap it for a token and a Grind Board session.
+// The Activity gets a one-time code from Discord; we swap it for a token and a Kept session.
 app.post("/api/activity-token", async (req, res) => {
   try {
     const tok = await (await fetch("https://discord.com/api/oauth2/token", {
@@ -396,12 +396,12 @@ app.post("/api/card-media", (req, res) => {
 const okFile = (f) => /^[\w.-]+\.(png|jpg|mp4|webm)$/.test(f || "") && fs.existsSync(path.join(S.UPLOADS, f));
 app.get("/dl/:f", (req, res) => {
   const f = req.params.f; if (!okFile(f)) return res.status(404).send("Not found");
-  res.download(path.join(S.UPLOADS, f), "grind-board-" + f.replace(/^\d+-/, ""));
+  res.download(path.join(S.UPLOADS, f), "kept-" + f.replace(/^\d+-/, ""));
 });
 app.get("/save", (req, res) => {
-  const f = String(req.query.f || ""); if (!okFile(f)) return res.status(404).send("This card has expired. Make it again in the Grind Board.");
+  const f = String(req.query.f || ""); if (!okFile(f)) return res.status(404).send("This card has expired. Make it again in Kept.");
   const vid = /\.(mp4|webm)$/.test(f), src = "/uploads/" + f, type = vid ? (f.endsWith(".mp4") ? "video/mp4" : "video/webm") : f.endsWith(".jpg") ? "image/jpeg" : "image/png";
-  const name = "grind-board-" + f.replace(/^\d+-/, "");
+  const name = "kept-" + f.replace(/^\d+-/, "");
   res.setHeader("Cache-Control", "no-store");
   res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Save your card</title>
 <style>@font-face{font-family:Anton;src:url(/fonts/Anton-Regular.ttf)}*{box-sizing:border-box}html,body{margin:0;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;min-height:100%}

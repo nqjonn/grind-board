@@ -18,7 +18,7 @@ export const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const bar = (p) => "▰".repeat(Math.round(p / 10)) + "▱".repeat(10 - Math.round(p / 10));
 const who = (i) => S.user(i.user.id, i.member?.displayName || i.user.globalName || i.user.username, i.user.displayAvatarURL({ size: 256, extension: "png" }));
 // Without a personal key the button launches the Activity right inside Discord (already logged in).
-const dashRow = (label = "Open Grind Board", key) =>
+const dashRow = (label = "Open Kept", key) =>
   key ? (DASH ? new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(`${DASH}/auth/key?k=${key}`) : null)
     : new ButtonBuilder().setCustomId("launch").setLabel(label).setEmoji("🚀").setStyle(ButtonStyle.Primary);
 const row = (...b) => new ActionRowBuilder().addComponents(b.filter(Boolean));
@@ -157,16 +157,16 @@ export function syncCheckin(uid) {
 }
 export const unannounce = syncCheckin;
 
-// A new person opened Grind Board for the first time.
+// A new person opened Kept for the first time.
 export async function announceJoin(uid) {
   const u = S.data().users[uid];
   const ch = await channel();
   if (!u || !ch) return;
-  S.feed(uid, "joined the grind 🔥");
+  S.feed(uid, "joined Kept ✅");
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setThumbnail(u.avatar || null)
-    .setDescription(`🔥 <@${uid}> **just joined the grind.**\nWelcome in. Set your rules, close your ring every day, and let's get it.`);
+    .setDescription(`🔥 <@${uid}> **just joined Kept.**\nWelcome in. Set your rules, close your ring every day, and let's get it.`);
   await ch.send({ embeds: [e], components: [row(dashRow("Join them"))], allowedMentions: { users: [] } }).catch(() => {});
 }
 
@@ -175,7 +175,7 @@ export async function postCheckin() {
   if (S.roundOver()) {
     const r = S.startNewRound();
     const ch0 = await channel();
-    ch0?.send({ content: `🏁 **Round ${r.number} starts today.** Streaks reset. Want new rules? Update them in Grind Board.`, components: [row(dashRow())] });
+    ch0?.send({ content: `🏁 **Round ${r.number} starts today.** Streaks reset. Want new rules? Update them in Kept.`, components: [row(dashRow())] });
   }
   if (S.serverOff(S.today())) return; // weekends, market holidays and owner days off: no ping
   const ch = await channel();
@@ -184,11 +184,11 @@ export async function postCheckin() {
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setTitle(`🔔 Check-in time · ${dayLine()}`)
-    .setDescription("Open Grind Board, tap the rules you followed today and log your trades. The crew sees it all.\nNo rules yet? Add them when it opens.");
+    .setDescription("Open Kept, tap the rules you followed today and log your trades. The crew sees it all.\nNo rules yet? Add them when it opens.");
   await ch.send({
     content: ms.map((u) => `<@${u.id}>`).join(" ") || null,
     embeds: [e],
-    components: [row(dashRow("Open Grind Board"), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
+    components: [row(dashRow("Open Kept"), new ButtonBuilder().setCustomId("open").setLabel("Quick check-in here").setEmoji("✅").setStyle(ButtonStyle.Secondary))],
   });
 }
 
@@ -210,7 +210,7 @@ export async function postBoard(final = false) {
   const e = new EmbedBuilder()
     .setColor(FLAME)
     .setTitle(`📊 Daily board · ${dayLine()}`)
-    .setDescription(lines.join("\n") || "Nobody has rules yet. Open Grind Board and add yours to get on the board.")
+    .setDescription(lines.join("\n") || "Nobody has rules yet. Open Kept and add yours to get on the board.")
     .setFooter({ text: `${rows.filter((r) => r.p === 100).length} perfect · ${rows.filter((r) => r.p >= 0).length}/${rows.length} checked in` });
   const ghosts = rows.filter((r) => r.p < 0).map((r) => `<@${r.u.id}>`);
   await ch.send({
@@ -224,7 +224,7 @@ export async function postBoard(final = false) {
       .setColor(0xffc93c)
       .setTitle(`🏆 Round ${S.ensureRound().number} final results`)
       .setDescription(lb.map((r, i) => `${medal[i] || `**${i + 1}.**`} <@${r.id}> — **${r.avg}%** avg`).join("\n") || "No results.")
-      .setFooter({ text: "New round starts tomorrow. Update your rules in Grind Board." });
+      .setFooter({ text: "New round starts tomorrow. Update your rules in Kept." });
     await ch.send({ embeds: [fe], components: [row(dashRow())] });
   }
 }
@@ -264,9 +264,9 @@ export const commands = [
   new SlashCommandBuilder().setName("board").setDescription("Post today's board now"),
   new SlashCommandBuilder().setName("mylink").setDescription("Get your personal dashboard link"),
   new SlashCommandBuilder().setName("leave").setDescription("Leave the board (your history stays)"),
-  new SlashCommandBuilder().setName("setup").setDescription("Admin: set up Grind Board (run with no options to create everything)")
+  new SlashCommandBuilder().setName("setup").setDescription("Admin: set up Kept (run with no options to create everything)")
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addRoleOption((o) => o.setName("role").setDescription("Who can see Grind Board (leave empty to keep it private to admins for now)"))
+    .addRoleOption((o) => o.setName("role").setDescription("Who can see Kept (leave empty to keep it private to admins for now)"))
     .addStringOption((o) => o.setName("timezone").setDescription("Your crew's time zone").addChoices(...TZS.map(([name, value]) => ({ name, value }))))
     .addChannelOption((o) => o.setName("channel").setDescription("Use an existing channel for posts instead").addChannelTypes(ChannelType.GuildText))
     .addChannelOption((o) => o.setName("wins_channel").setDescription("Where wins get posted").addChannelTypes(ChannelType.GuildText))
@@ -349,7 +349,7 @@ async function onCommand(i) {
       if (bt) c.boardTime = bt;
       if (tz) c.tz = tz;
       if (picked) {
-        // The original way: point Grind Board at channels that already exist.
+        // The original way: point Kept at channels that already exist.
         c.channelId = picked.id;
         const wc = i.options.getChannel("wins_channel"), lc = i.options.getChannel("losses_channel"), bc = i.options.getChannel("breakeven_channel");
         if (wc) c.winsChannelId = wc.id;
@@ -363,12 +363,12 @@ async function onCommand(i) {
       if (existing) {
         if (role && existing.parent) await existing.parent.permissionOverwrites.edit(role.id, { ViewChannel: true }).catch(() => {});
         S.save(); schedule(S.guildId());
-        return eph(`Grind Board is already set up in <#${c.channelId}>.${role ? ` ${role} can see it now.` : ""} Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).`);
+        return eph(`Kept is already set up in <#${c.channelId}>.${role ? ` ${role} can see it now.` : ""} Check-in at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}).`);
       }
       if (c.channelId) {
         // Set up before, but that channel can't be reached right now: don't risk a duplicate.
         S.save(); schedule(S.guildId());
-        return eph(`Grind Board was already set up here, but I can't reach its channel right now. If it was deleted, run \`/setup channel:#a-channel\` to point me at a new one.`);
+        return eph(`Kept was already set up here, but I can't reach its channel right now. If it was deleted, run \`/setup channel:#a-channel\` to point me at a new one.`);
       }
       await i.deferReply({ ephemeral: true });
       try {
@@ -376,7 +376,7 @@ async function onCommand(i) {
         Object.assign(c, { channelId: made.board.id, winsChannelId: made.wins.id, lossesChannelId: made.losses.id, breakevenChannelId: made.be.id, name: c.name || i.guild.name });
         S.save(); schedule(S.guildId());
         await postWelcome().catch((e) => console.error("welcome", e.message));
-        return i.editReply(`🔥 **Grind Board is set up.**\nI made the **🔥│GRIND BOARD** category with <#${made.how.id}>, <#${made.board.id}>, <#${made.wins.id}>, <#${made.losses.id}> and <#${made.be.id}>.\n\n` +
+        return i.editReply(`✅ **Kept is set up.**\nI made the **✅│KEPT** category with <#${made.how.id}>, <#${made.board.id}>, <#${made.wins.id}>, <#${made.losses.id}> and <#${made.be.id}>.\n\n` +
           (role ? `${role} can see it.` : "It's **private to admins** for now. When you're ready, run `/setup role:@YourMemberRole` to open it up.") +
           `\nDaily check-in ping at **${S.fmt12(c.checkinTime)}**, board at **${S.fmt12(c.boardTime)}** (${c.tz}). Change these with \`/setup\` or in the site's settings.`);
       } catch (e) {
@@ -397,7 +397,7 @@ async function onButton(i) {
   const u = who(i);
   if (i.customId === "launch") {
     try { await client.rest.post(Routes.interactionCallback(i.id, i.token), { body: { type: 12 } }); }
-    catch (e) { console.error("launch", e.message); await i.reply({ ephemeral: true, content: DASH ? `Open it here (logs you in with Discord): ${DASH}/auth/login${S.guildId() === S.HOME ? "" : "?g=" + S.guildId()}` : "Couldn't open Grind Board." }).catch(() => {}); }
+    catch (e) { console.error("launch", e.message); await i.reply({ ephemeral: true, content: DASH ? `Open it here (logs you in with Discord): ${DASH}/auth/login${S.guildId() === S.HOME ? "" : "?g=" + S.guildId()}` : "Couldn't open Kept." }).catch(() => {}); }
     return;
   }
   if (i.customId === "open") {
@@ -439,7 +439,7 @@ async function offReply(i) {
   if ((i.isButton() || i.isModalSubmit()) && !OFF_IDS.test(i.customId)) return false;
   const why = S.offFor(i.user.id, S.today());
   if (!why) return false;
-  const msg = why === "Skip day" ? "🌴 You're taking today off. Undo your skip day in Grind Board to check in." : `🌴 Day off today (${why}). Check-ins and trades open on the next trading day.`;
+  const msg = why === "Skip day" ? "🌴 You're taking today off. Undo your skip day in Kept to check in." : `🌴 Day off today (${why}). Check-ins and trades open on the next trading day.`;
   if (i.isButton() && i.message?.flags?.has?.(64)) await i.update({ content: msg, embeds: [], components: [] }).catch(() => i.reply({ content: msg, ephemeral: true }));
   else await i.reply({ content: msg, ephemeral: true });
   return true;
@@ -474,6 +474,7 @@ client.once(Events.ClientReady, async (c) => {
     await c.application.commands.set(commands, g.id).catch((e) => console.error("commands", g.id, e.message));
   }
   console.log(`Slash commands registered in ${c.guilds.cache.size} server(s)`);
+  for (const g of c.guilds.cache.values()) await S.withGuild(g.id, () => renameToKept(g)).catch((e) => console.error("rename", g.id, e.message));
   S.withGuild(S.HOME, () => S.ensureRound());
   schedule();
 });
@@ -500,7 +501,7 @@ export async function postWelcome() {
   try { const old = await ch.messages.fetch({ limit: 50 }); for (const m of old.values()) if (m.author.id === client.user.id) await m.delete().catch(() => {}); } catch {}
   // One embed per slide shows each image full width (a plain gallery crops them).
   // One image per message: Discord shows a single image big, but crops galleries and shrinks embeds.
-  const first = await ch.send({ content: "# 🔥 Welcome to Grind Board\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇" });
+  const first = await ch.send({ content: "# ✅ Welcome to Kept\nThis is where we hold each other to our trading rules. Every day you check off the rules you followed, log your trades, and the crew sees it all.\n\n**How it works** (takes 30 seconds a day) 👇" });
   for (const f of files) await ch.send({ files: [f] });
   const lines = [
     "## Quick rules",
@@ -512,7 +513,7 @@ export async function postWelcome() {
   if (ids.winsChannelId || ids.lossesChannelId || ids.breakevenChannelId) lines.push(`  ${ids.winsChannelId ? `<#${ids.winsChannelId}>` : ""} ${ids.lossesChannelId ? `<#${ids.lossesChannelId}>` : ""} ${ids.breakevenChannelId ? `<#${ids.breakevenChannelId}>` : ""}`);
   lines.push("", "Questions? Ask in here. Let's get it 💪");
   const msg = { content: lines.join("\n") };
-  if (DASH) msg.components = [row(dashRow("Open Grind Board"))];
+  if (DASH) msg.components = [row(dashRow("Open Kept"))];
   await ch.send(msg);
   let pinned = true;
   try { await first.pin(); } catch { pinned = false; }
@@ -531,11 +532,34 @@ async function buildChannels(guild, role) {
   if (lacking.length) throw new Error(`I'm missing ${lacking.map((p) => String(p).replace(/([a-z])([A-Z])/g, "$1 $2")).join(", ")}.`);
   const bot = { id: me.id, allow: want.filter((p) => isAdm || me.permissions.has(p)) };
   const base = [{ id: guild.roles.everyone.id, deny: [P.ViewChannel] }, bot, ...(role ? [{ id: role.id, allow: [P.ViewChannel] }] : [])];
-  const cat = await guild.channels.create({ name: "🔥│GRIND BOARD", type: ChannelType.GuildCategory, permissionOverwrites: base });
+  const cat = await guild.channels.create({ name: "✅│KEPT", type: ChannelType.GuildCategory, permissionOverwrites: base });
   const mk = (name, extra = []) => guild.channels.create({ name, type: ChannelType.GuildText, parent: cat.id, permissionOverwrites: [...base, ...extra] });
   const how = await mk("📌│how-it-works", [{ id: guild.roles.everyone.id, deny: [P.ViewChannel, P.SendMessages] }, ...(role ? [{ id: role.id, allow: [P.ViewChannel], deny: [P.SendMessages] }] : [])]);
-  const board = await mk("🔥│grind-board"), wins = await mk("🟢│grind-wins"), losses = await mk("🔴│grind-losses"), be = await mk("⚪│grind-breakeven");
+  const board = await mk("✅│kept-board"), wins = await mk("🟢│kept-wins"), losses = await mk("🔴│kept-losses"), be = await mk("⚪│kept-breakeven");
   return { cat, how, board, wins, losses, be };
+}
+
+// One time per server: Grind Board became Kept. Rename the bot's own category and channels in place.
+// Same channels, same messages, same permissions; only names that still say "grind" change.
+export const keptName = (n) => n
+  .replace(/🔥(\s*│\s*)GRIND\s*BOARD/i, "✅$1KEPT").replace(/GRIND\s*BOARD/i, "KEPT")
+  .replace(/🔥(\s*│\s*)grind-board/i, "✅$1kept-board").replace(/grind-board/i, "kept-board")
+  .replace(/grind-(wins|losses|breakeven|be)/i, "kept-$1");
+async function renameToKept(g) {
+  const c = S.data().config;
+  if (c.keptRenamed) return;
+  const ids = [c.channelId, c.winsChannelId, c.lossesChannelId, c.breakevenChannelId].filter(Boolean);
+  const chans = [];
+  for (const id of ids) { const ch = await g.channels.fetch(id).catch(() => null); if (ch) { chans.push(ch); if (ch.parent) chans.push(ch.parent); } }
+  // the how-it-works channel and anything else under the bot's category
+  for (const cat of chans.filter((x) => x.type === ChannelType.GuildCategory)) for (const ch of cat.children?.cache?.values?.() || []) chans.push(ch);
+  let done = 0;
+  for (const ch of [...new Map(chans.map((x) => [x.id, x])).values()]) {
+    const to = keptName(ch.name);
+    if (to !== ch.name) { try { await ch.setName(to, "Grind Board is now Kept"); done++; } catch (e) { console.error("rename", ch.name, e.message); } }
+  }
+  c.keptRenamed = true; S.save();
+  if (done) console.log(`Renamed ${done} channel(s) to Kept in ${g.name}`);
 }
 
 // Owner-only: delete recent messages in the board, wins and losses channels.
