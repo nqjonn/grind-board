@@ -30,9 +30,15 @@
 
   // ---------- card renderer ----------
   function rr(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+  // Crop: where the photo or video sits in the card. x/y -1..1 (0 = centered), z = zoom 1..3.
+  const frameKey = (k) => "kept_frame_" + k;
+  const getFrame = (k) => { try { const f = JSON.parse(localStorage.getItem(frameKey(k))); if (f && f.z) return f; } catch (e) {} return { x: 0, y: k === "p" ? 0.24 : 0, z: 1 }; };
+  const setFrame = (k, f) => { try { localStorage.setItem(frameKey(k), JSON.stringify(f)); } catch (e) {} };
+  const cover = (iw, ih, cw, ch, f) => { const r = Math.max(cw / iw, ch / ih) * (f.z || 1), dw = iw * r, dh = ih * r; return [(cw - dw) * (1 + f.x) / 2, (ch - dh) * (1 + f.y) / 2, dw, dh]; };
+  const slack = (iw, ih, f) => { const [, , dw, dh] = cover(iw, ih, W, H, f); return [(dw - W) / W, (dh - H) / H]; };
   function blurred(img, amt) {
     const r = Math.max(W / img.width, H / img.height), sw = W / r, sh = H / r;
-    let c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.62, sw, sh, 0, 0, W, H);
+    let c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(img, ...cover(img.width, img.height, W, H, getFrame("p")));
     const o = document.createElement("canvas"); o.width = W; o.height = H; const z = o.getContext("2d");
     if ("filter" in z) { z.filter = `blur(${amt * 2.2}px)`; if (z.filter !== "none") { z.drawImage(c, -20, -20, W + 40, H + 40); return o; } }
     let w = W, h = H; for (let i = 0; i < Math.max(1, Math.round(Math.log2(amt))); i++) { const n = document.createElement("canvas"); n.width = Math.max(2, w / 2); n.height = Math.max(2, h / 2); n.getContext("2d").drawImage(c, 0, 0, n.width, n.height); c = n; w = n.width; h = n.height; }
@@ -61,7 +67,7 @@
     const x = vbC.getContext("2d"); x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); x.fillStyle = st.b; x.fillRect(0, 0, W, H);
     if (v && v.videoWidth && st.pho > 0) {
       const d = 2 + st.frost / 9, sw = Math.max(16, Math.round(W / d)), sh = Math.max(10, Math.round(H / d)); if (smC.width !== sw) { smC.width = sw; smC.height = sh; }
-      const z = smC.getContext("2d"), iw = v.videoWidth, ih = v.videoHeight, r = Math.max(sw / iw, sh / ih); z.drawImage(v, (sw - iw * r) / 2, (sh - ih * r) / 2, iw * r, ih * r);
+      const z = smC.getContext("2d"); z.clearRect(0, 0, sw, sh); z.drawImage(v, ...cover(v.videoWidth, v.videoHeight, sw, sh, getFrame("v")));
       x.globalAlpha = st.pho / 100; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(smC, 0, 0, W, H); x.globalAlpha = 1;
       x.fillStyle = st.ink === "dark" ? "rgba(255,255,255,.28)" : "rgba(0,0,0,.3)"; x.fillRect(0, 0, W, H);
     }
@@ -70,9 +76,22 @@
   // A 5-second video of the card: the number counts up over the moving background.
   async function recordCard(st, d, avatar, v, onP) {
     const V = GB._vid; if (!V || !V.pickMime()) return null;
-    const off = document.createElement("canvas"); off.width = W; off.height = H; try { v.currentTime = 0; v.play(); } catch (e) {}
-    return V.record((x, t) => { const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9)); paint(off, videoBg(st, v), st, d, avatar, p, s); x.clearRect(0, 0, W * 2, H * 2); x.drawImage(off, 0, 0, W * 2, H * 2); }, W * 2, H * 2, onP, 16e6);
+    // MP4 has no see-through corners, so the card floats on a soft, dark blur of the same clip.
+    const OW = 2048, OH = 1440, CW = 1800, CH = Math.round((CW * H) / W), CX = (OW - CW) / 2, CY = (OH - CH) / 2;
+    const off = document.createElement("canvas"); off.width = W; off.height = H;
+    const sm = document.createElement("canvas"); sm.width = 48; sm.height = 34; const sz = sm.getContext("2d");
+    try { v.currentTime = 0; v.play(); } catch (e) {}
+    return V.record((x, t) => {
+      const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9));
+      x.fillStyle = st.b; x.fillRect(0, 0, OW, OH);
+      if (v.videoWidth) { sz.drawImage(v, ...cover(v.videoWidth, v.videoHeight, sm.width, sm.height, getFrame("v"))); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sm, -40, -40, OW + 80, OH + 80); }
+      x.fillStyle = "rgba(0,0,0,.42)"; x.fillRect(0, 0, OW, OH);
+      paint(off, videoBg(st, v), st, d, avatar, p, s);
+      x.save(); x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 70; x.shadowOffsetY = 26; x.fillStyle = "#000"; rr(x, CX + 6, CY + 6, CW - 12, CH - 12, RAD * (CW / W)); x.fill(); x.restore();
+      x.drawImage(off, CX, CY, CW, CH);
+    }, OW, OH, onP, 16e6);
   }
+
   const vidOn = () => { try { return localStorage.getItem("kept_vid") === "1"; } catch (e) { return false; } };
   const setVidOn = (v) => { try { localStorage.setItem("kept_vid", v ? "1" : "0"); } catch (e) {} };
   function mark(x, ax, ay, ink, base) {
@@ -170,7 +189,7 @@
 @keyframes krShine{from{left:-60%}to{left:130%}}
 @media (prefers-reduced-motion:reduce){.kr *{animation:none!important;transition:none!important}.kr .ring{display:none}.kr .st,.kr .hd,.kr .ctl{opacity:1;transform:none}.kr .cw{transform:none;filter:none}}`;
   let styled = false;
-  GB._kept = { details, background, videoBg, recordCard, vidOn, setVidOn, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
+  GB._kept = { getFrame, setFrame, slack, details, background, videoBg, recordCard, vidOn, setVidOn, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
 
   // Tap your P&L card: the same show, with your round totals.
   GB.keptRound = (m = GB.me()) => m && (GB.openLog && m === GB.me() ? GB.openLog({ card: true }) : GB.keptPop({ summary: true }, m));

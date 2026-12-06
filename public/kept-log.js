@@ -71,7 +71,7 @@
 .kl .wh input{width:48px;height:48px;border:0;border-radius:50%;padding:0;background:none;cursor:pointer}
 .kl .wh input::-webkit-color-swatch-wrapper{padding:0}.kl .wh input::-webkit-color-swatch{border:3px solid #2a2a2e;border-radius:50%}.kl .wh input::-moz-color-swatch{border:3px solid #2a2a2e;border-radius:50%}
 .kl .sl{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;gap:10px;font:500 13px Poppins,sans-serif;color:#a1a1aa}.kl .sl input{width:100%;accent-color:#2ee88a}.kl .sl b{color:#fff;text-align:right;font-weight:600}
-.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}.kl .ups .von{border-style:solid;border-color:#2ee88a;color:#2ee88a}#klVw{display:contents}
+.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}.kl .kcrop{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid rgba(46,232,138,.35);background:rgba(46,232,138,.06)}.kl .kcrop[hidden]{display:none}.kl .kcrop p{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;font:500 12px Poppins,sans-serif;color:#a1a1aa}.kl .kcrop p button{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:none;color:#e4e4e7;font:600 12px Poppins,sans-serif;cursor:pointer}.kl .kpv canvas.crop{cursor:grab;touch-action:none}.kl .kpv canvas.crop:active{cursor:grabbing}.kl .ups .von{border-style:solid;border-color:#2ee88a;color:#2ee88a}#klVw{display:contents}
 .kl .off{display:grid;place-items:center;text-align:center;gap:6px;padding:26px 10px;color:#a1a1aa}.kl .off b{font:700 20px Poppins,sans-serif;color:#fff}
 .kl.out .dl{animation:klAway .32s forwards}.kl.out .bk{animation:klFade .3s reverse forwards}
 @keyframes klFade{from{opacity:0}to{opacity:1}}
@@ -124,6 +124,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     <div class="sl"><span>Glow</span><input type="range" min="0" max="100" data-s="glow" value="${st.glow}"><b>${st.glow}%</b></div>
     <div class="sl"><span>Frost</span><input type="range" min="0" max="100" data-s="frost" value="${st.frost}"><b>${st.frost}%</b></div>
     <div class="sl"><span>Photo</span><input type="range" min="0" max="100" data-s="pho" value="${st.pho}"><b>${st.pho}%</b></div>
+    <div class="kcrop" id="klCrop" hidden><div class="sl"><span>Zoom</span><input type="range" min="100" max="300" id="klZ" value="100"><b>100%</b></div><p><span id="klCt">Drag the card to pick what shows.</span><button data-k="crst">Reset</button></p></div>
     <div class="kseg" role="group" aria-label="Text color">${[["dark", "Dark text"], ["light", "Light text"]].map(([k, l]) => `<button data-ink="${k}" class="${st.ink === k ? "on" : ""}" aria-pressed="${st.ink === k}">${l}</button>`).join("")}</div>
     <div class="ups"><label>🖼 Background photo<input type="file" accept="image/*" id="klBg"></label>${GB.keptBg() ? `<button data-k="bgclr">Use my profile photo</button>` : ""}${card && GB._vid ? `<span id="klVw"></span>` : ""}</div>
   </section>
@@ -157,27 +158,40 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     const pre = el.querySelector("#klPre");
     const syncCtl = () => {
       el.querySelectorAll(".wh input").forEach((i) => (i.value = +i.dataset.c < 3 ? st.c[+i.dataset.c] : st.b));
-      el.querySelectorAll(".sl input").forEach((i) => { i.value = st[i.dataset.s]; i.nextElementSibling.textContent = st[i.dataset.s] + "%"; });
+      el.querySelectorAll(".sl input[data-s]").forEach((i) => { i.value = st[i.dataset.s]; i.nextElementSibling.textContent = st[i.dataset.s] + "%"; });
       el.querySelectorAll("[data-ink]").forEach((b) => { b.classList.toggle("on", b.dataset.ink === st.ink); b.setAttribute("aria-pressed", b.dataset.ink === st.ink); });
       pre.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", K.PRESETS[+b.dataset.i].n === st.n));
     };
-    pre.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = K.PRESETS[+b.dataset.i]; st = { ...p, c: [...p.c] }; syncCtl(); restyle(); bump(); };
+    pre.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = K.PRESETS[+b.dataset.i]; st = { ...p, c: [...p.c] }; syncCtl(); restyle(); updCrop(); bump(); };
     el.querySelectorAll(".wh input").forEach((i) => (i.oninput = () => { const k = +i.dataset.c; if (k < 3) st.c[k] = i.value; else st.b = i.value; st.n = "Custom"; if (st.glow < 40 && k < 3) st.glow = 60; syncCtl(); restyle(); }));
-    el.querySelectorAll(".sl input").forEach((i) => (i.oninput = () => { st[i.dataset.s] = +i.value; i.nextElementSibling.textContent = i.value + "%"; restyle(); }));
+    el.querySelectorAll(".sl input[data-s]").forEach((i) => (i.oninput = () => { st[i.dataset.s] = +i.value; i.nextElementSibling.textContent = i.value + "%"; restyle(); if (i.dataset.s === "pho") updCrop(); }));
     el.querySelectorAll("[data-ink]").forEach((b) => (b.onclick = () => { st.ink = b.dataset.ink; syncCtl(); restyle(); }));
+    // Crop: zoom + drag the card to move the photo or video under it.
+    const crop = el.querySelector("#klCrop"), kz = el.querySelector("#klZ"), media = () => (useVid && vid ? ["v", vid.videoWidth, vid.videoHeight] : photo && st.pho > 0 ? ["p", photo.width, photo.height] : null);
+    const updCrop = () => { const md = media(); crop.hidden = !md; cv.classList.toggle("crop", !!md); if (!md) return; const f = K.getFrame(md[0]); kz.value = Math.round(f.z * 100); kz.nextElementSibling.textContent = kz.value + "%"; el.querySelector("#klCt").textContent = md[0] === "v" ? "Drag the card to pick what part of your video shows." : "Drag the card to pick what part of your photo shows."; };
+    const reframe = (md) => { if (md[0] === "p") restyle(); else if (!vraf) draw(); };
+    kz.oninput = () => { const md = media(); if (!md) return; const f = K.getFrame(md[0]); f.z = +kz.value / 100; const [sx, sy] = K.slack(md[1], md[2], f); if (sx <= 0) f.x = 0; if (sy <= 0) f.y = 0; K.setFrame(md[0], f); kz.nextElementSibling.textContent = kz.value + "%"; reframe(md); };
+    el.querySelector("[data-k=crst]").onclick = () => { const md = media(); if (!md) return; localStorage.removeItem("kept_frame_" + md[0]); updCrop(); reframe(md); };
+    let drag = null;
+    cv.addEventListener("pointerdown", (e) => { const md = media(); if (!md) return; drag = { md, x: e.clientX, y: e.clientY, f: K.getFrame(md[0]), w: cv.getBoundingClientRect().width }; cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+    cv.addEventListener("pointermove", (e) => { if (!drag) return; const { md, f } = drag, [sx, sy] = K.slack(md[1], md[2], f), H0 = drag.w * (632 / 946);
+      const nf = { ...f, x: sx > 0 ? Math.max(-1, Math.min(1, f.x - (2 * (e.clientX - drag.x)) / drag.w / sx)) : 0, y: sy > 0 ? Math.max(-1, Math.min(1, f.y - (2 * (e.clientY - drag.y)) / H0 / sy)) : 0 };
+      K.setFrame(md[0], nf); reframe(md); });
+    const endDrag = () => { drag = null; }; cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+    updCrop();
     const bgIn = el.querySelector("#klBg");
-    bgIn.onchange = async () => { const f = bgIn.files[0]; if (!f || !f.type.startsWith("image/")) return; try { const url = await GB.shrink(f, 900); try { localStorage.setItem(BGKEY, url); } catch (e) {} photo = await K.load(url); if (st.pho < 40) st.pho = 80; syncCtl(); restyle(); bump(); } catch (e) { GB.toast("Couldn't read that image.", true); } };
-    el.querySelector("[data-k=bgclr]")?.addEventListener("click", async (e) => { try { localStorage.removeItem(BGKEY); } catch (x) {} photo = await K.load(me.cardBg || me.avatar); e.target.remove(); restyle(); });
+    bgIn.onchange = async () => { const f = bgIn.files[0]; if (!f || !f.type.startsWith("image/")) return; try { const url = await GB.shrink(f, 900); try { localStorage.setItem(BGKEY, url); } catch (e) {} photo = await K.load(url); localStorage.removeItem("kept_frame_p"); if (st.pho < 40) st.pho = 80; syncCtl(); restyle(); updCrop(); bump(); } catch (e) { GB.toast("Couldn't read that image.", true); } };
+    el.querySelector("[data-k=bgclr]")?.addEventListener("click", async (e) => { try { localStorage.removeItem(BGKEY); } catch (x) {} photo = await K.load(me.cardBg || me.avatar); e.target.remove(); restyle(); updCrop(); });
 
     if (card && GB._vid) {
       const vw = el.querySelector("#klVw");
       const vui = () => { vw.innerHTML = me.cardVid ? `<button data-k="vtg" class="${useVid ? "von" : ""}" aria-pressed="${useVid}">🎬 Video ${useVid ? "on" : "off"}</button><label>Change video<input type="file" accept="video/*,image/gif" id="klVid"></label>` : `<label>🎬 Video background<input type="file" accept="video/*,image/gif" id="klVid"></label>`;
         vw.querySelector("#klVid").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const lab = e.target.parentElement, was = lab.firstChild.textContent;
-          try { const src = await GB._vid.upload(f, (t) => (lab.firstChild.textContent = t)); if (!src) { lab.firstChild.textContent = was; return; } vid = await GB._vid.loadVid(src); await setVid(true); GB.toast("Video saved. It's your card background now."); } catch (err) { lab.firstChild.textContent = was; GB.toast(err.message || "Couldn't use that video.", true); } };
+          try { const src = await GB._vid.upload(f, (t) => (lab.firstChild.textContent = t)); if (!src) { lab.firstChild.textContent = was; return; } vid = await GB._vid.loadVid(src); localStorage.removeItem("kept_frame_v"); await setVid(true); GB.toast("Video saved. It's your card background now."); } catch (err) { lab.firstChild.textContent = was; GB.toast(err.message || "Couldn't use that video.", true); } };
         const tg = vw.querySelector("[data-k=vtg]"); if (tg) tg.onclick = () => setVid(!useVid); };
       const setVid = async (on) => { if (on && !vid && me.cardVid) vid = await GB._vid.loadVid(me.cardVid); useVid = !!(on && vid); K.setVidOn(useVid);
         if (useVid) { try { vid.play(); } catch (e) {} if (st.pho < 40) { st.pho = 100; syncCtl(); K.setStyle(st); } vloop(); } else { cancelAnimationFrame(vraf); bg = K.background(st, photo); draw(); }
-        vui(); bump(); };
+        vui(); updCrop(); bump(); };
       vui(); if (K.vidOn() && me.cardVid) setVid(true);
     }
     if (card) {
