@@ -71,7 +71,7 @@
 .kl .wh input{width:48px;height:48px;border:0;border-radius:50%;padding:0;background:none;cursor:pointer}
 .kl .wh input::-webkit-color-swatch-wrapper{padding:0}.kl .wh input::-webkit-color-swatch{border:3px solid #2a2a2e;border-radius:50%}.kl .wh input::-moz-color-swatch{border:3px solid #2a2a2e;border-radius:50%}
 .kl .sl{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;gap:10px;font:500 13px Poppins,sans-serif;color:#a1a1aa}.kl .sl input{width:100%;accent-color:#2ee88a}.kl .sl b{color:#fff;text-align:right;font-weight:600}
-.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}
+.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}.kl .ups .von{border-style:solid;border-color:#2ee88a;color:#2ee88a}#klVw{display:contents}
 .kl .off{display:grid;place-items:center;text-align:center;gap:6px;padding:26px 10px;color:#a1a1aa}.kl .off b{font:700 20px Poppins,sans-serif;color:#fff}
 .kl.out .dl{animation:klAway .32s forwards}.kl.out .bk{animation:klFade .3s reverse forwards}
 @keyframes klFade{from{opacity:0}to{opacity:1}}
@@ -125,7 +125,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     <div class="sl"><span>Frost</span><input type="range" min="0" max="100" data-s="frost" value="${st.frost}"><b>${st.frost}%</b></div>
     <div class="sl"><span>Photo</span><input type="range" min="0" max="100" data-s="pho" value="${st.pho}"><b>${st.pho}%</b></div>
     <div class="kseg" role="group" aria-label="Text color">${[["dark", "Dark text"], ["light", "Light text"]].map(([k, l]) => `<button data-ink="${k}" class="${st.ink === k ? "on" : ""}" aria-pressed="${st.ink === k}">${l}</button>`).join("")}</div>
-    <div class="ups"><label>🖼 Background photo<input type="file" accept="image/*" id="klBg"></label>${GB.keptBg() ? `<button data-k="bgclr">Use my profile photo</button>` : ""}</div>
+    <div class="ups"><label>🖼 Background photo<input type="file" accept="image/*" id="klBg"></label>${GB.keptBg() ? `<button data-k="bgclr">Use my profile photo</button>` : ""}${card && GB._vid ? `<span id="klVw"></span>` : ""}</div>
   </section>
 </div></div>`;
     document.body.append(el);
@@ -146,7 +146,9 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
       if (num == null) det.pnl = d.result === "be" ? "$0" : d.pnl || "+$0";
       K.paint(cv, bg, st, det, avatar, 1, 1);
     }); };
-    const restyle = () => { cancelAnimationFrame(bgRaf); bgRaf = requestAnimationFrame(() => { bg = K.background(st, photo); K.setStyle(st); draw(); }); };
+    let vid = null, useVid = false, vraf = 0;
+    const restyle = () => { cancelAnimationFrame(bgRaf); bgRaf = requestAnimationFrame(() => { if (!useVid) bg = K.background(st, photo); K.setStyle(st); draw(); }); };
+    const vloop = () => { cancelAnimationFrame(vraf); if (!el.isConnected || !useVid || !vid) return; bg = K.videoBg(st, vid); draw(); vraf = requestAnimationFrame(vloop); };
     try { await document.fonts.load("600 60px Poppins"); } catch (e) {}
     draw();
     const bump = () => { cv.classList.remove("bump"); void cv.offsetWidth; cv.classList.add("bump"); };
@@ -167,10 +169,21 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     bgIn.onchange = async () => { const f = bgIn.files[0]; if (!f || !f.type.startsWith("image/")) return; try { const url = await GB.shrink(f, 900); try { localStorage.setItem(BGKEY, url); } catch (e) {} photo = await K.load(url); if (st.pho < 40) st.pho = 80; syncCtl(); restyle(); bump(); } catch (e) { GB.toast("Couldn't read that image.", true); } };
     el.querySelector("[data-k=bgclr]")?.addEventListener("click", async (e) => { try { localStorage.removeItem(BGKEY); } catch (x) {} photo = await K.load(me.cardBg || me.avatar); e.target.remove(); restyle(); });
 
+    if (card && GB._vid) {
+      const vw = el.querySelector("#klVw");
+      const vui = () => { vw.innerHTML = me.cardVid ? `<button data-k="vtg" class="${useVid ? "von" : ""}" aria-pressed="${useVid}">🎬 Video ${useVid ? "on" : "off"}</button><label>Change video<input type="file" accept="video/*,image/gif" id="klVid"></label>` : `<label>🎬 Video background<input type="file" accept="video/*,image/gif" id="klVid"></label>`;
+        vw.querySelector("#klVid").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const lab = e.target.parentElement, was = lab.firstChild.textContent;
+          try { const src = await GB._vid.upload(f, (t) => (lab.firstChild.textContent = t)); if (!src) { lab.firstChild.textContent = was; return; } vid = await GB._vid.loadVid(src); await setVid(true); GB.toast("Video saved. It's your card background now."); } catch (err) { lab.firstChild.textContent = was; GB.toast(err.message || "Couldn't use that video.", true); } };
+        const tg = vw.querySelector("[data-k=vtg]"); if (tg) tg.onclick = () => setVid(!useVid); };
+      const setVid = async (on) => { if (on && !vid && me.cardVid) vid = await GB._vid.loadVid(me.cardVid); useVid = !!(on && vid); K.setVidOn(useVid);
+        if (useVid) { try { vid.play(); } catch (e) {} if (st.pho < 40) { st.pho = 100; syncCtl(); K.setStyle(st); } vloop(); } else { cancelAnimationFrame(vraf); bg = K.background(st, photo); draw(); }
+        vui(); bump(); };
+      vui(); if (K.vidOn() && me.cardVid) setVid(true);
+    }
     if (card) {
       el.querySelector(".krg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; cs.range = b.dataset.rg; el.querySelectorAll(".krg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); draw(); bump(); };
       el.querySelector("#klCA").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const cur = +el.querySelector("#klCAn").textContent || 1; cs.accounts = Math.max(1, Math.min(50, cur + (b.dataset.a === "+" ? 1 : -1))); draw(); };
-      el.querySelector("[data-k=save]").onclick = () => { K.setStyle(st); close(); setTimeout(() => GB.keptPop({ range: cs.range, accounts: cs.accounts }, me), 280); };
+      el.querySelector("[data-k=save]").onclick = () => { K.setStyle(st); close(); setTimeout(() => GB.keptPop({ range: cs.range, accounts: cs.accounts, video: useVid }, me), 280); };
       return;
     }
 

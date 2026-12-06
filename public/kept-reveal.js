@@ -39,10 +39,10 @@
     return c;
   }
   // Background layer (slow part) is built once; text is drawn per frame on top.
-  function background(st, photo) {
+  function background(st, photo, over) {
     const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), dark = st.ink === "dark";
-    x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); x.fillStyle = st.b; x.fillRect(0, 0, W, H);
-    if (st.pho > 0 && photo) { x.globalAlpha = st.pho / 100; x.drawImage(blurred(photo, 1 + st.frost / 7), 0, 0, W, H); x.globalAlpha = 1; }
+    x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); if (!over) { x.fillStyle = st.b; x.fillRect(0, 0, W, H); }
+    if (!over && st.pho > 0 && photo) { x.globalAlpha = st.pho / 100; x.drawImage(blurred(photo, 1 + st.frost / 7), 0, 0, W, H); x.globalAlpha = 1; }
     const g = st.glow / 100;
     [[-40, -60, 420, st.c[0]], [W + 30, H + 60, 420, st.c[1]], [W - 260, -80, 300, st.c[2]]].forEach(([bx, by, r, col], k) => { const gr = x.createRadialGradient(bx, by, 0, bx, by, r * 1.6); gr.addColorStop(0, hexA(col, g * (k === 2 ? 0.7 : 0.85))); gr.addColorStop(0.55, hexA(col, g * 0.35)); gr.addColorStop(1, hexA(col, 0)); x.fillStyle = gr; x.fillRect(0, 0, W, H); });
     const f = st.frost / 100; x.fillStyle = dark ? `rgba(255,255,255,${f * 0.55})` : `rgba(255,255,255,${f * 0.16})`; x.fillRect(0, 0, W, H);
@@ -53,6 +53,28 @@
     rr(x, 9, 9, W - 18, H - 18, RAD - 8); x.lineWidth = 1.5; x.strokeStyle = "rgba(255,255,255,.18)"; x.stroke();
     return c;
   }
+  // Video background: the clip, softly blurred, under the same glass. The glass layer is cached per style.
+  const ov = { k: null, c: null }; let vbC = null, smC = null;
+  function videoBg(st, v) {
+    const k = JSON.stringify(st); if (ov.k !== k) { ov.k = k; ov.c = background(st, null, true); }
+    if (!vbC) { vbC = document.createElement("canvas"); vbC.width = W; vbC.height = H; smC = document.createElement("canvas"); }
+    const x = vbC.getContext("2d"); x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); x.fillStyle = st.b; x.fillRect(0, 0, W, H);
+    if (v && v.videoWidth && st.pho > 0) {
+      const d = 2 + st.frost / 9, sw = Math.max(16, Math.round(W / d)), sh = Math.max(10, Math.round(H / d)); if (smC.width !== sw) { smC.width = sw; smC.height = sh; }
+      const z = smC.getContext("2d"), iw = v.videoWidth, ih = v.videoHeight, r = Math.max(sw / iw, sh / ih); z.drawImage(v, (sw - iw * r) / 2, (sh - ih * r) / 2, iw * r, ih * r);
+      x.globalAlpha = st.pho / 100; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(smC, 0, 0, W, H); x.globalAlpha = 1;
+      x.fillStyle = st.ink === "dark" ? "rgba(255,255,255,.28)" : "rgba(0,0,0,.3)"; x.fillRect(0, 0, W, H);
+    }
+    x.restore(); x.drawImage(ov.c, 0, 0); return vbC;
+  }
+  // A 5-second video of the card: the number counts up over the moving background.
+  async function recordCard(st, d, avatar, v, onP) {
+    const V = GB._vid; if (!V || !V.pickMime()) return null;
+    const off = document.createElement("canvas"); off.width = W; off.height = H; try { v.currentTime = 0; v.play(); } catch (e) {}
+    return V.record((x, t) => { const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9)); paint(off, videoBg(st, v), st, d, avatar, p, s); x.clearRect(0, 0, W * 2, H * 2); x.drawImage(off, 0, 0, W * 2, H * 2); }, W * 2, H * 2, onP, 16e6);
+  }
+  const vidOn = () => { try { return localStorage.getItem("kept_vid") === "1"; } catch (e) { return false; } };
+  const setVidOn = (v) => { try { localStorage.setItem("kept_vid", v ? "1" : "0"); } catch (e) {} };
   function mark(x, ax, ay, ink, base) {
     x.save(); x.translate(ax, ay); x.scale(0.6, 0.6); x.lineCap = "round"; x.lineWidth = 11; x.strokeStyle = ink;
     x.globalAlpha = 0.22; x.beginPath(); x.arc(50, 50, 36, 0, 7); x.stroke(); x.globalAlpha = 1; x.beginPath(); x.arc(50, 50, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.84); x.stroke();
@@ -148,7 +170,7 @@
 @keyframes krShine{from{left:-60%}to{left:130%}}
 @media (prefers-reduced-motion:reduce){.kr *{animation:none!important;transition:none!important}.kr .ring{display:none}.kr .st,.kr .hd,.kr .ctl{opacity:1;transform:none}.kr .cw{transform:none;filter:none}}`;
   let styled = false;
-  GB._kept = { details, background, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
+  GB._kept = { details, background, videoBg, recordCard, vidOn, setVidOn, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
 
   // Tap your P&L card: the same show, with your round totals.
   GB.keptRound = (m = GB.me()) => m && (GB.openLog && m === GB.me() ? GB.openLog({ card: true }) : GB.keptPop({ summary: true }, m));
@@ -160,14 +182,15 @@
     const d = details(m, t), res = t.result === "be" ? "be" : d.result, rc = res === "loss" ? "255,77,94" : res === "be" ? "161,161,170" : "46,232,138";
     let st = getStyle();
     const mine = GB.me() && GB.me().id === m.id, [photo, avatar] = await Promise.all([load((mine && GB.keptBg && GB.keptBg()) || m.cardBg || m.avatar), load(m.avatar)]);
-    let bg = background(st, photo);
+    const vid = t.video && m.cardVid && GB._vid ? await GB._vid.loadVid(m.cardVid) : null; if (vid) try { vid.play(); } catch (e) {}
+    let bg = vid ? videoBg(st, vid) : background(st, photo);
     const el = document.createElement("div"); el.className = "kr"; el.style.setProperty("--rc", rc); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Trade logged");
     const head = (t.summary || t.range) ? [t.summary ? (d.num >= 0 ? "Your round so far." : "Round's not over.") : d.title + ".", `${d.badge} · ${d.stats[0][0]} win rate`] : t.preview ? ["Looking good.", "This is your card."] : res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
     el.innerHTML = `<div class="bk"></div><canvas class="fx"></canvas><div class="wave"></div><div class="wave w2"></div>
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
 <div class="ctl"><div class="sw">${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div></div></div>
+<div class="bt"><button class="pri" data-k="save">${vid && GB._vid.pickMime() ? "Save video" : "Save card"}</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div></div></div>
 <button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");
@@ -190,21 +213,23 @@
       step();
     };
     // count-up + stats
-    const countUp = () => { const t0 = performance.now(), dur = 1300; const step = (now) => { if (!alive) return; const p = Math.min(1, (now - t0) / dur), s = Math.max(0, Math.min(1, (now - t0 - 700) / 900)); paint(cv, bg, st, d, avatar, p, s); if (p < 1 || s < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); };
+    const countUp = () => { const t0 = performance.now(), dur = 1300; const step = (now) => { if (!alive) return; const p = Math.min(1, (now - t0) / dur), s = Math.max(0, Math.min(1, (now - t0 - 700) / 900)); if (vid) bg = videoBg(st, vid); paint(cv, bg, st, d, avatar, p, s); if (p < 1 || s < 1) requestAnimationFrame(step); else if (vid) loop(); }; requestAnimationFrame(step); };
+    const loop = () => { if (!alive || !vid) return; bg = videoBg(st, vid); paint(cv, bg, st, d, avatar, 1, 1); requestAnimationFrame(loop); };
 
-    if (calm) { el.classList.add("card"); }
+    if (calm) { el.classList.add("card"); if (vid) loop(); }
     else {
       setTimeout(() => { if (!alive) return; el.classList.add("boom"); sparks(); if (navigator.vibrate) try { navigator.vibrate(res === "win" ? [20, 40, 30] : 25); } catch (e) {} }, 1050);
       setTimeout(() => { if (!alive) return; ring.classList.add("out"); el.classList.add("card"); countUp(); }, 1250);
     }
 
-    const redraw = () => { bg = background(st, photo); paint(cv, bg, st, d, avatar, 1, 1); };
+    const redraw = () => { bg = vid ? videoBg(st, vid) : background(st, photo); paint(cv, bg, st, d, avatar, 1, 1); };
     el.querySelector(".sw").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; st = { ...PRESETS[+b.dataset.i] }; setStyle(st); el.querySelectorAll(".sw button").forEach((x) => x.setAttribute("aria-pressed", x === b)); redraw(); });
     el.querySelector(".sw input").addEventListener("input", (e) => { const c = e.target.value; st = { ...st, n: "Custom", c: [c, st.c[1] === "#ffffff" ? c : st.c[1], st.c[2]], glow: Math.max(st.glow, 60) }; setStyle(st); el.querySelectorAll(".sw button").forEach((x) => x.setAttribute("aria-pressed", "false")); redraw(); });
     el.addEventListener("click", async (e) => {
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
       if (k === "done") return close();
       if (k === "more") { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
+      if (k === "save" && vid && GB._vid.pickMime()) { const b = e.target.closest("button"); b.disabled = true; try { const blob = await recordCard(st, d, avatar, vid, (p) => (b.textContent = `Recording… ${Math.round(p * 100)}%`)); b.textContent = "Opening…"; if (blob) await GB._vid.saveBlob(blob, `kept-${(d.title || "pnl").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${blob.type.includes("mp4") ? "mp4" : "webm"}`); } catch (err) { GB.toast("Couldn't save the video. Try again.", true); } finally { b.disabled = false; b.textContent = "Save video"; } return; }
       if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; paint(cv, bg, st, d, avatar, 1, 1); try { await GB.saveImage(cv.toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });
   };

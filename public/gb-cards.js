@@ -415,4 +415,16 @@
     };
     pick(style);
   };
+  // Shared with the Kept card menu: pick a clip, trim it, shrink it, upload it.
+  GB._vid = { record, pickMime, loadVid, saveBlob, DUR,
+    async upload(f, onStep) {
+      let cut = { start: 0, len: DUR };
+      if (f.type !== "image/gif") { cut = await trimVideo(f); if (!cut) return null; }
+      const blob = await shrinkClip(f, (p) => onStep && onStep(`Prepping ${Math.round(p * 100)}%`), cut);
+      if (!blob) throw new Error("This phone can't process that clip. Try a different video.");
+      onStep && onStep("Uploading…");
+      const r = await GB.api("card-vid", { data: await blobToData(blob) });
+      const src = r.url || URL.createObjectURL(blob), m = GB.me(); if (m) m.cardVid = src; delete vidCache[src];
+      return src;
+    } };
 })();
