@@ -137,6 +137,26 @@
     paint(card, o.bg, o.st, o.d, o.avatar, 1, 1); storyDraw(x, kind, card, o);
     return GB.saveImage(out.toDataURL("image/png"), `kept-story-${kind}.png`);
   }
+  // Full-size look at a story before saving it. Switch styles, then save.
+  function storyPreview(host, kind, getO) {
+    const w = document.createElement("div"); w.className = "ksp"; w.setAttribute("role", "dialog"); w.setAttribute("aria-label", "Story preview");
+    w.innerHTML = `<button class="skip kbk" data-p="back">← Back</button><div class="kspin"><canvas width="${SW}" height="${SH}" aria-label="Story preview"></canvas>
+<div class="ksps" role="group" aria-label="Story style">${STORIES.map((k) => `<button data-p="${k.id}" aria-pressed="${k.id === kind}">${k.n}</button>`).join("")}</div>
+<button class="kspgo" data-p="save">Save story</button></div>`;
+    host.append(w); requestAnimationFrame(() => w.classList.add("on"));
+    const cv = w.querySelector("canvas"), x = cv.getContext("2d"), card = document.createElement("canvas"); card.width = W; card.height = H;
+    let live = true, raf = 0;
+    const draw = () => { const o = getO(); paint(card, o.vid ? videoBg(o.st, o.vid) : o.bg, o.st, o.d, o.avatar, 1, 1); storyDraw(x, kind, card, { ...o, media: o.vid || o.media }); if (o.vid && live) raf = requestAnimationFrame(draw); };
+    draw();
+    const shut = () => { live = false; cancelAnimationFrame(raf); w.classList.remove("on"); setTimeout(() => w.remove(), 250); };
+    w.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-p]"); if (!b) { if (e.target === w) shut(); return; } const k = b.dataset.p;
+      if (k === "back") return shut();
+      if (k === "save") { if (b.disabled) return; b.disabled = true; try { await saveStory(kind, getO(), (p) => (b.textContent = `Recording… ${Math.round(p * 100)}%`)); } catch (err) { GB.toast("Couldn't save the story. Try again.", true); } finally { b.disabled = false; b.textContent = "Save story"; } return; }
+      kind = k; w.querySelectorAll(".ksps button").forEach((y) => y.setAttribute("aria-pressed", y === b)); cancelAnimationFrame(raf); draw();
+    });
+    return shut;
+  }
   function storyThumbs(root, o) {
     const card = document.createElement("canvas"); card.width = W; card.height = H; paint(card, o.bg, o.st, o.d, o.avatar, 1, 1);
     const big = document.createElement("canvas"); big.width = SW; big.height = SH; const bx = big.getContext("2d");
@@ -232,6 +252,12 @@
 .kr .kso canvas{width:54px;height:96px;border-radius:10px;border:2px solid rgba(255,255,255,.18);box-shadow:0 8px 20px rgba(0,0,0,.4);transition:transform .2s,border-color .2s}
 .kr .kso button:hover canvas,.kr .kso button:focus-visible canvas{transform:translateY(-3px);border-color:#2ee88a}
 .kr .kso button[disabled]{opacity:.6;cursor:wait}
+.kr .ksp{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:60px 16px 20px;background:rgba(5,5,6,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transition:opacity .25s}
+.kr .ksp.on{opacity:1}.kr .kspin{display:grid;gap:14px;justify-items:center;transform:scale(.94);transition:transform .35s cubic-bezier(.2,1.3,.4,1)}.kr .ksp.on .kspin{transform:none}
+.kr .ksp canvas{height:min(64vh,640px);width:auto;aspect-ratio:9/16;max-width:88vw;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.12)}
+.kr .ksps{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.kr .ksps button{min-height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#e4e4e7;font:600 13px Poppins,sans-serif;cursor:pointer}
+.kr .ksps button[aria-pressed=true]{background:#fff;color:#0b0b0c;border-color:#fff}
+.kr .kspgo{min-height:50px;min-width:220px;padding:0 26px;border:0;border-radius:999px;background:#2ee88a;color:#04130b;font:700 16px Poppins,sans-serif;cursor:pointer;box-shadow:0 10px 30px rgba(46,232,138,.35)}.kr .kspgo[disabled]{opacity:.7;cursor:wait}
 .kr .sw button{width:38px;height:38px;border-radius:12px;border:2px solid rgba(255,255,255,.15);cursor:pointer;padding:0}
 .kr .sw button[aria-pressed=true]{border-color:#fff;transform:scale(1.08)}
 .kr .sw label{width:38px;height:38px;border-radius:12px;border:2px dashed rgba(255,255,255,.35);display:grid;place-items:center;cursor:pointer;position:relative;overflow:hidden;font-size:18px}
@@ -266,12 +292,12 @@
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
 <div class="ctl"><div class="sw"${t.summary || t.range ? " hidden" : ""}>${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">${vid && GB._vid.pickMime() ? "Save video" : "Save card"}</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div>${t.summary || t.range ? `<div class="kso"><span><svg class="ig" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igG" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#igG)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>Save for your Instagram story</span><div>${STORIES.map((k) => `<button data-sty="${k.id}" aria-label="Save ${k.n} story"><canvas width="108" height="192"></canvas>${k.n}</button>`).join("")}</div></div>` : ""}</div></div>
+<div class="bt"><button class="pri" data-k="save">${vid && GB._vid.pickMime() ? "Save video" : "Save card"}</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div>${t.summary || t.range ? `<div class="kso"><span><svg class="ig" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igG" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#igG)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>Save for your Instagram story</span><div>${STORIES.map((k) => `<button data-sty="${k.id}" aria-label="Preview ${k.n} story"><canvas width="108" height="192"></canvas>${k.n}</button>`).join("")}</div></div>` : ""}</div></div>
 <button class="skip kbk" data-k="back">← Back</button><button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");
     let alive = true; const close = () => { alive = false; el.style.transition = "opacity .25s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 260); document.removeEventListener("keydown", onKey); };
-    const onKey = (e) => { if (e.key === "Escape") close(); }; document.addEventListener("keydown", onKey);
+    const onKey = (e) => { if (e.key !== "Escape") return; const sp = el.querySelector(".ksp"); if (sp) sp.querySelector("[data-p=back]").click(); else close(); }; document.addEventListener("keydown", onKey);
     paint(cv, bg, st, d, avatar, calm ? 1 : 0, calm ? 1 : 0);
     requestAnimationFrame(() => el.classList.add("on"));
 
@@ -306,8 +332,7 @@
     el.querySelector(".sw input").addEventListener("input", (e) => { const c = e.target.value; st = { ...st, n: "Custom", c: [c, st.c[1] === "#ffffff" ? c : st.c[1], st.c[2]], glow: Math.max(st.glow, 60) }; setStyle(st); el.querySelectorAll(".sw button").forEach((x) => x.setAttribute("aria-pressed", "false")); redraw(); });
     el.addEventListener("click", async (e) => {
       const sb = e.target.closest("[data-sty]");
-      if (sb) { if (sb.disabled) return; sb.disabled = true; const lab = sb.lastChild, was = lab.textContent;
-        try { await saveStory(sb.dataset.sty, so(), (p) => (lab.textContent = Math.round(p * 100) + "%")); } catch (err) { GB.toast("Couldn't save the story. Try again.", true); } finally { sb.disabled = false; lab.textContent = was; } return; }
+      if (sb) { storyPreview(el, sb.dataset.sty, so); return; }
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
       if (k === "done" || k === "back" && !(t.summary || t.range)) return close();
       if (k === "more" || (k === "back" && (t.summary || t.range))) { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
