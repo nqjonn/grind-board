@@ -482,7 +482,7 @@
       const av = el.querySelector("#gbAv");
       av && (av.onchange = async () => { const f = av.files[0]; av.value = ""; if (!f) return; const url = await GB.cropImage(f, { aspect: 1, round: true, out: 512, title: "Crop your profile photo" }); if (!url) return; try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
     }
-    return { open(focus) { if (focus === "log" && GB.openLog && GB.me() && !GB.offToday(GB.me())) { if (open) close(); return GB.openLog(); } open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
+    return { open(focus) { if (focus === "log" && GB.openLog && GB.me()) { if (open) close(); return GB.openLog(); } open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
       if (focus) setTimeout(() => { const sec = el.querySelector(focus === "log" ? "#gbSecLog" : "#gbSecRules"); if (sec) el.scrollTop = sec.offsetTop - 12; if (focus === "log") el.querySelector("#gbTitle")?.focus({ preventScroll: true }); }, 60); }, close, refresh, isOpen: () => open };
   })();
   GB.niceDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });

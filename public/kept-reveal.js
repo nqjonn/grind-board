@@ -138,7 +138,7 @@
     try { await Promise.all([document.fonts.load("600 60px Poppins"), document.fonts.load("500 22px Poppins")]); } catch (e) {}
     const d = details(m, t), res = t.result === "be" ? "be" : d.result, rc = res === "loss" ? "255,77,94" : res === "be" ? "161,161,170" : "46,232,138";
     let st = getStyle();
-    const [photo, avatar] = await Promise.all([load(m.cardBg || m.avatar), load(m.avatar)]);
+    const mine = GB.me() && GB.me().id === m.id, [photo, avatar] = await Promise.all([load((mine && GB.keptBg && GB.keptBg()) || m.cardBg || m.avatar), load(m.avatar)]);
     let bg = background(st, photo);
     const el = document.createElement("div"); el.className = "kr"; el.style.setProperty("--rc", rc); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Trade logged");
     const head = t.summary ? [d.num >= 0 ? "Your round so far." : "Round's not over.", `${d.badge} · ${GB.winRate(m)}% win rate`] : t.preview ? ["Looking good.", "This is your card."] : res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
