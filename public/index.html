@@ -94,7 +94,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <header class="wrap head">
   <div class="t hi rv"><div class="brand"><span class="logo"><i><svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><circle cx="50" cy="50" r="36" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="12"/><circle cx="50" cy="50" r="36" fill="none" stroke="#000" stroke-width="12" stroke-linecap="round" stroke-dasharray="190 227" transform="rotate(-90 50 50)"/><circle cx="23" cy="22" r="17" fill="#fff"/><circle cx="23" cy="22" r="12.5" fill="#2ee88a"/><path d="M17.5 22.3l4 4 7.4-7.8" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Kept</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#5c5c62" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
-    <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
+    <div class="track" id="track"></div><div class="hbtn"><button class="ab2" id="myCard">📱 Recap</button><button class="ab2" id="pnlCard">💵 P&amp;L card</button><button class="ab2" id="crewCard2">👥 Crew</button><button class="ab2 hstyle" id="styleCard">🎨 Style card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
   <div class="t rv" style="transition-delay:.16s"><h3 style="font-size:18px;margin-bottom:6px">Live</h3><div class="feedt" id="feed"></div></div>
 </header>
@@ -180,6 +180,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ab{min-height:46px;padding:0 18px;border-radius:999px;background:#fff;color:#000;font-weight:700}
 .ab:hover{transform:translateY(-2px)}
 .ab2{min-height:40px;padding:0 14px;border-radius:999px;background:#18181b;border:1px solid #26262a;color:#fff;font-weight:700;font-size:13px}
+.hbtn{display:grid;grid-template-columns:repeat(4,minmax(0,auto));justify-content:start;gap:8px}.hbtn .ab2{padding:0 12px;white-space:nowrap}
+.hbtn .hstyle{background:linear-gradient(#18181b,#18181b) padding-box,conic-gradient(from 200deg,#2ee88a,#60a5fa,#f472b6,#facc15,#2ee88a) border-box;border:1px solid transparent}
+@media(max-width:520px){.hbtn{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <section class="wrap sec" id="proof"><div class="sh"><h2>Proof</h2></div><div class="col" id="col"></div></section>
 
@@ -314,6 +317,7 @@ function render(st){S=st;if(st.server)$("srvName").textContent=st.server.name;S.
 }
 
 $("crewCard").onclick=$("crewCard2").onclick=GB.showGroupRecap;
+$("styleCard").onclick=()=>{const me=GB.me();me?(GB.openLog?GB.openLog():GB.showPnlCard(me)):GB.openProfile()};
 $("myCard").onclick=()=>{const me=GB.me();me?GB.showRecap(me):GB.openProfile()};
 $("pnlCard").onclick=()=>{const me=GB.me();me?(GB.keptRound?GB.keptRound(me):GB.showPnlCard(me)):GB.openProfile()};
 
