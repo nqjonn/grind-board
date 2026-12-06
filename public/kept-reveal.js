@@ -5,6 +5,7 @@
 (() => {
   const GB = window.GB; if (!GB) return;
   const W = 946, H = 632, RAD = 52;
+  const QR = new Image(); QR.src = "/kept-qr.png?v=1"; // scans to the Kept page
   const PRESETS = [
     { n: "Photo", c: ["#2ee88a", "#ffffff", "#ffffff"], b: "#1a1a1d", ink: "light", glow: 22, frost: 45, pho: 100 },
     { n: "Mint", c: ["#2ee88a", "#60a5fa", "#f9a8d4"], b: "#eef3f1", ink: "dark", glow: 80, frost: 35, pho: 0 },
@@ -14,6 +15,10 @@
     { n: "Gold", c: ["#facc15", "#fb923c", "#fde68a"], b: "#f6f2e8", ink: "dark", glow: 80, frost: 35, pho: 0 },
     { n: "Mono", c: ["#d4d4d8", "#a1a1aa", "#e4e4e7"], b: "#f1f1f1", ink: "dark", glow: 80, frost: 35, pho: 0 },
     { n: "Night", c: ["#2ee88a", "#1b6bff", "#a855f7"], b: "#0c0c10", ink: "light", glow: 65, frost: 12, pho: 0 },
+    { n: "Glass", c: ["#2ee88a", "#ffffff", "#ffffff"], b: "#1a1a1d", ink: "light", glow: 22, frost: 45, pho: 0 },
+    { n: "Carbon", c: ["#3f3f46", "#27272a", "#52525b"], b: "#09090b", ink: "light", glow: 55, frost: 8, pho: 0 },
+    { n: "Frost", c: ["#e0f2fe", "#f1f5f9", "#dbeafe"], b: "#f8fafc", ink: "dark", glow: 70, frost: 55, pho: 0 },
+    { n: "Navy", c: ["#38bdf8", "#1e3a8a", "#22d3ee"], b: "#0b1224", ink: "light", glow: 40, frost: 18, pho: 0 },
   ];
   const KEY = "kept_style";
   const getStyle = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.c) return v; } catch (e) {} return { ...PRESETS[0] }; };
@@ -59,13 +64,16 @@
     const x = cv.getContext("2d"), dark = st.ink === "dark", ink = dark ? "#0b0b0c" : "#ffffff", sub = dark ? "rgba(11,11,12,.55)" : "rgba(255,255,255,.66)";
     x.clearRect(0, 0, W, H); x.drawImage(bg, 0, 0);
     mark(x, 48, 48, ink, st.b); x.fillStyle = ink; x.font = "600 36px Poppins"; x.textBaseline = "middle"; x.fillText("Kept", 112, 80);
+    { const kx = 112 + x.measureText("Kept").width + 20; x.fillStyle = sub; x.fillRect(kx, 62, 2, 36); x.font = "500 22px Poppins"; x.fillText("Day trading journal", kx + 20, 81); }
     x.font = "500 24px Poppins"; x.fillStyle = sub; x.textAlign = "right"; x.fillText(d.top, W - 56, 80); x.textAlign = "left"; x.textBaseline = "alphabetic";
     x.fillText(d.title, 56, 182);
     const val = d.num == null ? d.pnl : GB.money(Math.round(d.num * (1 - Math.pow(1 - p, 3))));
     x.fillStyle = d.result === "loss" && !dark ? "#ffd1d6" : ink; let fs = 120; x.font = `600 ${fs}px Poppins`; while (x.measureText(d.pnl).width > 600 && fs > 60) { fs -= 6; x.font = `600 ${fs}px Poppins`; }
     if ("letterSpacing" in x) x.letterSpacing = "-4px"; x.fillText(val, 50, 300); if ("letterSpacing" in x) x.letterSpacing = "0px";
+    if (d.accounts) { const t = `Accounts: ${d.accounts}`; x.font = "600 22px Poppins"; const w = x.measureText(t).width + 32; rr(x, 56, 330, w, 42, 21); x.fillStyle = dark ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.14)"; x.fill(); x.fillStyle = ink; x.fillText(t, 72, 359); }
     if (d.badge) { x.font = "600 24px Poppins"; const w = x.measureText(d.badge).width + 40, col = d.result === "loss" ? "#ff4d5e" : d.result === "be" ? "#a1a1aa" : "#2ee88a";
       rr(x, W - 56 - w, 226, w, 50, 25); x.fillStyle = dark ? hexA(col, 0.25) : "rgba(0,0,0,.42)"; x.fill(); x.fillStyle = dark && d.result === "win" ? "#0f8a4f" : col; x.fillText(d.badge, W - 56 - w + 20, 260); }
+    if (QR.complete && QR.naturalWidth) { const q = 150, qx = W - 56 - q, qy = 296; x.save(); x.shadowColor = "rgba(0,0,0,.25)"; x.shadowBlur = 18; x.shadowOffsetY = 6; x.drawImage(QR, qx, qy, q, q); x.restore(); }
     d.stats.forEach(([v, l], k) => { const t = Math.max(0, Math.min(1, s * 3 - k)), e = 1 - Math.pow(1 - t, 3); x.globalAlpha = e; const ax = 56 + k * 150, dy = (1 - e) * 24;
       x.fillStyle = ink; x.font = "600 38px Poppins"; x.fillText(v, ax, H - 90 + dy); x.fillStyle = sub; x.font = "500 22px Poppins"; x.fillText(l, ax, H - 56 + dy); });
     x.globalAlpha = s; x.font = "600 26px Poppins"; const hw = x.measureText(d.handle).width; x.fillStyle = ink; x.fillText(d.handle, W - 56 - hw, H - 66);
@@ -73,18 +81,31 @@
     else { const cx = W - 56 - hw - 34, cy = H - 75; x.fillStyle = dark ? "rgba(0,0,0,.12)" : "rgba(255,255,255,.2)"; x.beginPath(); x.arc(cx, cy, 26, 0, 7); x.fill(); x.fillStyle = ink; x.font = "700 24px Poppins"; x.textAlign = "center"; x.fillText((d.handle.replace("@", "")[0] || "?").toUpperCase(), cx, cy + 9); x.textAlign = "left"; }
     x.globalAlpha = 1;
   }
+  // Which trades a card covers: one trade, today, this week (from Monday), this month, or the whole round.
+  const RANGES = { day: "Today", week: "Week", month: "Month", round: "Round" };
+  const startOf = (k) => { const d = new Date(); d.setHours(0, 0, 0, 0); if (k === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); if (k === "month") d.setDate(1); return d.getTime(); };
+  const one = (t) => (t.pnlOne != null ? t.pnlOne : t.pnlNum != null ? t.pnlNum / (t.accounts || 1) : null);
+  const fmtD = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   function details(m, t) {
-    const S = GB.state();
-    if (t && t.summary) {
-      const v = GB.pnl(m), rc = GB.rec(m), perf = (m.days || []).filter((x) => x === 100).length;
-      return { result: v < 0 ? "loss" : "win", num: v, pnl: GB.money(v), title: "P&L this round", top: `Round ${S.round.number} · Day ${S.round.day}`, badge: `${rc.w}W · ${rc.l}L`, handle: "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, ""),
-        stats: [[GB.winRate(m) + "%", "Win rate"], [String(perf), perf === 1 ? "Perfect day" : "Perfect days"], ["🔥 " + GB.streak(m), "Streak"]] };
+    const S = GB.state(), handle = "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, "");
+    const range = t && (t.range || (t.summary ? "round" : null));
+    if (range) {
+      const from = range === "round" ? 0 : startOf(range), list = (m.trades || []).filter((x) => range === "round" || (x.at || 0) >= from);
+      const accs = list.map((x) => x.accounts || 1), common = accs.length ? accs.sort((a, b) => accs.filter((v) => v === b).length - accs.filter((v) => v === a).length)[0] : m.accounts || 1;
+      const acc = t.accounts || common, v = Math.round(t.accounts ? list.reduce((a, x) => a + (one(x) || 0), 0) * acc : list.reduce((a, x) => a + (x.pnlNum || 0), 0));
+      const w = list.filter((x) => x.result === "win").length, l = list.filter((x) => x.result === "loss").length, best = list.reduce((b, x) => Math.max(b, x.pnlNum || 0), 0);
+      const now = new Date(), wk = new Date(startOf("week"));
+      const top = range === "day" ? now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : range === "week" ? `${fmtD(wk)} – ${fmtD(new Date(wk.getTime() + 6 * 864e5))}` : range === "month" ? now.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `Round ${S.round.number} · Day ${S.round.day}`;
+      const title = range === "day" ? "Today's P&L" : range === "week" ? "This week's P&L" : range === "month" ? now.toLocaleDateString("en-US", { month: "long" }) + " P&L" : "P&L this round";
+      return { result: v < 0 ? "loss" : "win", num: v, pnl: GB.money(v), title, top, badge: `${w}W · ${l}L`, handle, accounts: acc, range,
+        stats: [[(w + l ? Math.round((w / (w + l)) * 100) : 0) + "%", "Win rate"], [String(list.length), list.length === 1 ? "Trade" : "Trades"], [best > 0 ? GB.money(best) : "—", "Best trade"]] };
     }
     const num = t.pnlNum, res = t.result || "win";
     const badge = t.rr ? `${res === "loss" ? "▼" : "▲"} ${t.rr}` : res === "win" ? "▲ Win" : res === "loss" ? "▼ Loss" : "• Break-even";
-    return { result: res, num: typeof num === "number" ? num : null, pnl: typeof num === "number" ? GB.money(num) : t.pnl || (res === "be" ? "$0" : "—"), title: t.title || "Trade", top: `Round ${S.round.number} · Day ${S.round.day}`, badge, handle: "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, ""),
-      stats: [[GB.winRate(m) + "%", "Win rate"], [(t.accounts || 1) + "×", (t.accounts || 1) === 1 ? "Account" : "Accounts"], [`${m.today.done.length}/${m.rules.length || 0}`, "Rules"]] };
+    return { result: res, num: typeof num === "number" ? num : null, pnl: typeof num === "number" ? GB.money(num) : t.pnl || (res === "be" ? "$0" : "—"), title: t.title || "Trade", top: `Round ${S.round.number} · Day ${S.round.day}`, badge, handle, accounts: t.accounts || 1,
+      stats: [[GB.winRate(m) + "%", "Win rate"], [`${m.today.done.length}/${m.rules.length || 0}`, "Rules"], ["🔥 " + GB.streak(m), "Streak"]] };
   }
+
 
   // ---------- the pop-up ----------
   const css = `
@@ -127,7 +148,7 @@
 @keyframes krShine{from{left:-60%}to{left:130%}}
 @media (prefers-reduced-motion:reduce){.kr *{animation:none!important;transition:none!important}.kr .ring{display:none}.kr .st,.kr .hd,.kr .ctl{opacity:1;transform:none}.kr .cw{transform:none;filter:none}}`;
   let styled = false;
-  GB._kept = { details, background, paint, getStyle, setStyle, PRESETS, W, H, load, css: () => css };
+  GB._kept = { details, background, paint, getStyle, setStyle, PRESETS, W, H, load, RANGES, css: () => css };
 
   // Tap your P&L card: the same show, with your round totals.
   GB.keptRound = (m = GB.me()) => m && GB.keptPop({ summary: true }, m);
@@ -141,12 +162,12 @@
     const mine = GB.me() && GB.me().id === m.id, [photo, avatar] = await Promise.all([load((mine && GB.keptBg && GB.keptBg()) || m.cardBg || m.avatar), load(m.avatar)]);
     let bg = background(st, photo);
     const el = document.createElement("div"); el.className = "kr"; el.style.setProperty("--rc", rc); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Trade logged");
-    const head = t.summary ? [d.num >= 0 ? "Your round so far." : "Round's not over.", `${d.badge} · ${GB.winRate(m)}% win rate`] : t.preview ? ["Looking good.", "This is your card."] : res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
+    const head = (t.summary || t.range) ? [t.summary ? (d.num >= 0 ? "Your round so far." : "Round's not over.") : d.title + ".", `${d.badge} · ${d.stats[0][0]} win rate`] : t.preview ? ["Looking good.", "This is your card."] : res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
     el.innerHTML = `<div class="bk"></div><canvas class="fx"></canvas><div class="wave"></div><div class="wave w2"></div>
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
 <div class="ctl"><div class="sw">${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary ? `<button data-k="more">More styles</button>` : ""}<button data-k="done">Done</button></div></div></div>
+<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary || t.range ? `<button data-k="more">More styles</button>` : ""}<button data-k="done">Done</button></div></div></div>
 <button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");

@@ -45,7 +45,7 @@
 .kl input.in:focus{border-color:rgb(var(--rc))}
 .kl input.big{font:700 22px Poppins,sans-serif;letter-spacing:-.02em}
 .kl .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.kl .kseg{display:flex;gap:8px}.kl .kseg button{flex:1;min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#d4d4d8;font:600 14px Poppins,sans-serif;cursor:pointer;transition:all .2s}
+.kl .kseg{display:flex;gap:8px}.kl .krg button{font-size:13px;padding:0 6px}.kl .kseg button{flex:1;min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#d4d4d8;font:600 14px Poppins,sans-serif;cursor:pointer;transition:all .2s}
 .kl .kseg button.on{background:#fff;color:#000;border-color:#fff}
 .kl .acc{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:0 6px 0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);font:600 14px Poppins,sans-serif}
 .kl .acc small{display:block;font:500 11px Poppins,sans-serif;color:#8b8b92}
@@ -87,7 +87,7 @@
   const BGKEY = "kept_bg";
   GB.keptBg = () => { try { return localStorage.getItem(BGKEY) || null; } catch (e) { return null; } };
 
-  GB.openLog = async () => {
+  GB.openLog = async (opts = {}) => {
     const me = GB.me(); if (!me) return GB.openProfile();
     if (!styled) { const s = document.createElement("style"); s.textContent = css; document.head.append(s); styled = true; }
     document.querySelector(".kl")?.remove();
@@ -95,17 +95,18 @@
     try { Object.assign(d, JSON.parse(sessionStorage.getItem("kept_log_draft") || "{}"), { img: null }); } catch (e) {}
     const saveDraft = () => { try { const { img, ...rest } = d; sessionStorage.setItem("kept_log_draft", JSON.stringify(rest)); } catch (e) {} };
     let st = { ...K.getStyle() }; st.c = [...st.c];
-    const off = GB.offToday && GB.offToday(me);
+    const off = GB.offToday && GB.offToday(me), card = !!(off || opts.card);
+    const cs = { range: opts.range || "round", accounts: null };
     const delay = (i) => `style="animation-delay:${0.35 + i * 0.09}s"`;
     const el = document.createElement("div"); el.className = "kl"; el.dataset.r = d.result; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Log a trade");
     const prev = (p) => p.pho ? `background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${esc(GB.keptBg() || me.cardBg || me.avatar || "")}) 50% 55%/cover,#333;color:#fff` : `background:radial-gradient(circle at 15% 10%,${p.c[0]},transparent 62%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 62%),radial-gradient(circle at 70% 0,${p.c[2]},transparent 55%),${p.b};color:${p.ink === "dark" ? "#0b0b0c" : "#fff"}`;
     el.innerHTML = `<div class="bk"></div><div class="dl">
-<div class="lc"><div class="hd"><div><b>${off ? "Your card" : "Log a trade"}</b><small>${off ? "Markets are closed today. You can still style your card." : "Fill it in. Your card builds as you type."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
+<div class="lc"><div class="hd"><div><b>${card ? "Your card" : "Log a trade"}</b><small>${card ? (off ? "Markets are closed today. You can still style your card." : "Pick what it shows, then make it yours.") : "Fill it in. Your card builds as you type."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
   <div class="kpv"><canvas width="${K.W}" height="${K.H}" aria-label="Your card, live preview"></canvas><i></i></div>
-  ${off ? `<button class="go" data-k="save">Save card</button>` : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}
-  <p class="note">${off ? "Your round so far. " : "Posts to your wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
+  ${card ? `<button class="go" data-k="save">Save card</button>` : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}
+  <p class="note">${card ? "Shows on your story or IG post. " : "Posts to your wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
 <div class="rc">
-${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
+${card ? `${off ? `<div class="ksec off" ${delay(0)} style="padding:16px"><span style="font-size:28px">🌴</span><b style="font-size:16px">${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades open on the next trading day."}</span></div>` : ""}<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" role="group" aria-label="What the card shows">${Object.entries(K.RANGES).map(([k, l]) => `<button data-rg="${k}" class="${cs.range === k ? "on" : ""}" aria-pressed="${cs.range === k}">${l}</button>`).join("")}</div><div class="acc"><span>Accounts<small>Shows on the card. Your P&amp;L is multiplied by it.</small></span><span class="kst" id="klCA"><button data-a="-" aria-label="Fewer accounts">−</button><b id="klCAn">1</b><button data-a="+" aria-label="More accounts">+</button></span></div></section>` + (``) + `<div hidden>${""}</div>`.slice(0,0) + `<div class="ksec off" style="display:none" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
   <section class="ksec" ${delay(0)}><h3>Your trade</h3>
     <div class="rs" role="group" aria-label="Result">${[["win", "🟢", "Win"], ["loss", "🔴", "Loss"], ["be", "⚪", "Break-even"]].map(([k, i, l]) => `<button class="${k} ${d.result === k ? "on" : ""}" data-r="${k}" aria-pressed="${d.result === k}"><i>${i}</i>${l}</button>`).join("")}</div>
     <label class="fl">Trade<input class="in" id="klT" maxlength="40" placeholder="NQ long" value="${esc(d.title)}" autocomplete="off"></label>
@@ -117,7 +118,7 @@ ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</sp
     <label class="shot" id="klS"><input type="file" accept="image/*" hidden id="klF"><span>📎 Add a chart screenshot <span style="opacity:.6">(optional)</span><br><small style="opacity:.6">It goes on the proof wall</small></span></label>
   </section>
   <section class="ksec" ${delay(1)}><h3>Today's rules <span id="klRp"></span></h3><div class="kpb"><b id="klRb"></b></div><div class="krl" id="klRl"></div></section>`}
-  <section class="ksec" ${delay(off ? 1 : 2)}><h3>Customize your card</h3>
+  <section class="ksec" ${delay(card ? 2 : 2)}><h3>Customize your card</h3>
     <div class="pre" id="klPre">${K.PRESETS.map((p, i) => `<button data-i="${i}" aria-pressed="${p.n === st.n}" style="${prev(p)}">${p.n}</button>`).join("")}</div>
     <div class="wh">${["Glow 1", "Glow 2", "Glow 3", "Base"].map((l, i) => `<label><input type="color" data-c="${i}" value="${i < 3 ? st.c[i] : st.b}" aria-label="${l}">${l}</label>`).join("")}</div>
     <div class="sl"><span>Glow</span><input type="range" min="0" max="100" data-s="glow" value="${st.glow}"><b>${st.glow}%</b></div>
@@ -139,7 +140,7 @@ ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</sp
     const avatar = await K.load(me.avatar);
     let photo = await K.load(GB.keptBg() || me.cardBg || me.avatar), bg = K.background(st, photo), raf = 0, bgRaf = 0;
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
-      if (off) return K.paint(cv, bg, st, K.details(me, { summary: true }), avatar, 1, 1);
+      if (card) { const det = K.details(me, { range: cs.range, accounts: cs.accounts }); const n = el.querySelector("#klCAn"); if (n) n.textContent = det.accounts; return K.paint(cv, bg, st, det, avatar, 1, 1); }
       const one = parse(d.pnl, d.result), num = one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts);
       const det = K.details(me, { result: d.result, title: d.title || "Your trade", pnl: d.pnl, pnlNum: num, rr: d.rr || null, accounts: d.accounts });
       if (num == null) det.pnl = d.result === "be" ? "$0" : d.pnl || "+$0";
@@ -166,7 +167,9 @@ ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</sp
     bgIn.onchange = async () => { const f = bgIn.files[0]; if (!f || !f.type.startsWith("image/")) return; try { const url = await GB.shrink(f, 900); try { localStorage.setItem(BGKEY, url); } catch (e) {} photo = await K.load(url); if (st.pho < 40) st.pho = 80; syncCtl(); restyle(); bump(); } catch (e) { GB.toast("Couldn't read that image.", true); } };
     el.querySelector("[data-k=bgclr]")?.addEventListener("click", async (e) => { try { localStorage.removeItem(BGKEY); } catch (x) {} photo = await K.load(me.cardBg || me.avatar); e.target.remove(); restyle(); });
 
-    if (off) {
+    if (card) {
+      el.querySelector(".krg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; cs.range = b.dataset.rg; el.querySelectorAll(".krg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); draw(); bump(); };
+      el.querySelector("#klCA").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const cur = +el.querySelector("#klCAn").textContent || 1; cs.accounts = Math.max(1, Math.min(50, cur + (b.dataset.a === "+" ? 1 : -1))); draw(); };
       el.querySelector("[data-k=save]").onclick = async (e) => { const b = e.currentTarget; b.textContent = "Opening…"; try { await GB.saveImage(cv.toDataURL("image/png"), "kept-card.png"); } finally { b.textContent = "Save card"; } };
       return;
     }
