@@ -1,4 +1,4 @@
-// Grind Board P&L card styles:
+// Kept P&L card styles:
 //   Classic     – the green/red tile (4:5 post, plus a story version)
 //   Your photo  – "Clean": your photo full screen (9:16), big glowing number, no box covering it
 //   Your video  – same "Clean" layout over your own clip, saves as a 5s MP4
@@ -93,7 +93,7 @@
     avatar(x, m, C, 128, 300, 48);
     x.fillStyle = "#fff"; let s = fitFont(x, m.name, 520, 50, (n) => F(800, n)); x.fillText(m.name, 196, 296);
     x.fillStyle = "rgba(255,255,255,.88)"; x.font = F(700, 27); x.fillText(`🔥 ${GB.streak(m)}-day streak`, 196, 336);
-    x.textAlign = "right"; x.fillStyle = "#fff"; x.font = F(800, 29); x.fillText("🔥 Grind Board", W - 72, 292);
+    x.textAlign = "right"; x.fillStyle = "#fff"; x.font = F(800, 29); x.fillText("✓ Kept", W - 72, 292);
     x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 23); x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - 72, 330); x.textAlign = "left"; x.restore();
     // the bottom block slides up, the number counts up
     const k = ease(t / 0.7), dy = (1 - k) * 60, X = 80;
@@ -130,7 +130,7 @@
     x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, 72); x.clip();
     x.fillStyle = C.tile; x.fillRect(0, 0, W, H);
     if (C.ghost) { const gw = W + 120, gh = gw * C.ghost.height / C.ghost.width; x.globalAlpha = 0.3; x.drawImage(C.ghost, -60, 360 + Math.max(0, (700 - gh) / 2), gw, Math.min(gh, 800)); x.globalAlpha = 1; }
-    x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(800, 34); x.fillText("🔥 Grind Board", P, 118);
+    x.fillStyle = "rgba(255,255,255,.92)"; x.font = F(800, 34); x.fillText("✓ Kept", P, 118);
     x.fillStyle = "rgba(255,255,255,.75)"; x.font = F(600, 30); x.textAlign = "right"; x.fillText(tr ? `Day ${tr.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - P, 118); x.textAlign = "left";
     avatar(x, m, C, P + 62, 270, 62);
     x.fillStyle = "#fff"; fitFont(x, m.name, 700, 62, (n) => F(800, n)); x.fillText(m.name, P + 154, 266);

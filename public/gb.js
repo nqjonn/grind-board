@@ -1,4 +1,4 @@
-/* Grind Board shared engine: data, saving, the "My profile" drawer and recap cards.
+/* Kept shared engine: data, saving, the "My profile" drawer and recap cards.
    Each design page sets CSS variables (--d-*) and a recap theme, then calls GB.start(render). */
 (function () {
   const GB = (window.GB = {});
@@ -148,7 +148,7 @@
   function showNotSetup() {
     if (document.getElementById("gbNotSetup")) return;
     const w = document.createElement("div"); w.id = "gbNotSetup"; w.className = "gb-ns";
-    w.innerHTML = `<div><div class="gb-logo">🔥</div><h2>Grind Board isn't set up here yet</h2><p>An admin of this server needs to add the Grind Board bot and run <b>/setup</b>. It takes about a minute.</p></div>`;
+    w.innerHTML = `<div><div class="gb-logo">🔥</div><h2>Kept isn't set up here yet</h2><p>An admin of this server needs to add the Kept bot and run <b>/setup</b>. It takes about a minute.</p></div>`;
     document.body.append(w);
   }
   async function api(path, body) {
@@ -250,6 +250,8 @@
     Object.assign(me.today, { result, title, pnl });
     S.feed.unshift({ userId: me.id, text: `${result === "win" ? "🟢 WIN" : result === "loss" ? "🔴 L" : "⚪ BE"} · ${title}${pnl ? " " + pnl : ""}`, at: Date.now() });
     render(S);
+    if (GB.keptPop) setTimeout(() => GB.keptPop(t, me), 180);
+    return t;
   };
   // Edit a trade you logged. Saving takes the old Discord post down and sends a fresh one.
   GB.editTrade = (id) => {
@@ -461,7 +463,7 @@
           const d = draftGet(), title = el.querySelector("#gbTitle").value.trim(), pnl = el.querySelector("#gbPnl").value.trim(), err = el.querySelector("#gbTerr");
           if (!title) return (err.textContent = "Add a short title, like NQ long.");
           if (!d.result) return (err.textContent = "Pick Win, Loss or Break-even.");
-          try { b.disabled = true; b.textContent = "Posting…"; await GB.logTrade(d.result, title, pnl, tradeImg, d.grade, d.mood, { side: d.side, rr: el.querySelector("#gbRr").value.trim(), accounts: d.accounts || me.accounts || 1 }); tradeImg = null; draftSet({}); GB.toast(d.result === "win" ? "Win logged 🟢 Posted to #wins" : d.result === "loss" ? "Loss logged 🔴 Posted to #losses" : "Logged ⚪"); if (d.result === "win") GB.confetti(90, ["#16c172", "#ffffff", "#ffb800"]); refresh(); } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Log trade"; }
+          try { b.disabled = true; b.textContent = "Posting…"; await GB.logTrade(d.result, title, pnl, tradeImg, d.grade, d.mood, { side: d.side, rr: el.querySelector("#gbRr").value.trim(), accounts: d.accounts || me.accounts || 1 }); tradeImg = null; draftSet({}); GB.toast(d.result === "win" ? "Win logged 🟢 Posted to #wins" : d.result === "loss" ? "Loss logged 🔴 Posted to #losses" : "Logged ⚪"); if (!GB.keptPop && d.result === "win") GB.confetti(90, ["#16c172", "#ffffff", "#ffb800"]); refresh(); } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Log trade"; }
           return;
         }
         if (a === "clrimg") { tradeImg = null; return refresh(); }
@@ -542,7 +544,7 @@
     x.strokeStyle = T.emp; x.lineWidth = 3; x.beginPath(); x.moveTo(gx, gy + gh / 2); x.lineTo(gx + gw, gy + gh / 2); x.stroke();
     x.strokeStyle = GB.pnl(m) >= 0 ? T.good : T.bad; x.lineWidth = 8; x.lineJoin = "round"; x.beginPath();
     cum.forEach((v, i) => { const px = gx + (cum.length > 1 ? (i / (cum.length - 1)) * gw : 0), py = gy + gh / 2 - (v / mx) * (gh / 2); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke();
-    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("GRIND BOARD", 90, 1860); x.textAlign = "right"; x.fillText(GB.serverName(), 990, 1860); x.textAlign = "left";
+    x.fillStyle = T.mut; x.font = f(600, 30, T.body); x.fillText("KEPT", 90, 1860); x.textAlign = "right"; x.fillText(GB.serverName(), 990, 1860); x.textAlign = "left";
     return c.toDataURL("image/png");
   };
   function roundRect(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
@@ -603,7 +605,7 @@
     x.save(); roundRect(x, 0, 0, W, Ht, 72); x.clip();
     x.fillStyle = bg; x.fillRect(0, 0, W, Ht);
     const P = 84;
-    x.fillStyle = "rgba(255,255,255,.92)"; x.font = f(800, 34); x.fillText("🔥 Grind Board", P, 118);
+    x.fillStyle = "rgba(255,255,255,.92)"; x.font = f(800, 34); x.fillText("✓ Kept", P, 118);
     x.fillStyle = "rgba(255,255,255,.75)"; x.font = f(600, 30); x.textAlign = "right"; x.fillText(t ? `Day ${t.day} of ${R.length}` : `Round ${R.number} · Day ${R.day} of ${R.length}`, W - P, 118); x.textAlign = "left";
     // person
     const ax = P + 62, ay = 270, ar = 62;

@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Grind Board</title>
+<title>Kept</title>
 <style>
 @font-face{font-family:Outfit;src:url(fonts/outfit.woff2) format("woff2");font-weight:400 800;font-display:swap}
 @font-face{font-family:Anton;src:url(fonts/Anton-Regular.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url(fonts/poppins-medium.woff) format("woff");font-weight:400 500;font-display:swap}
+@font-face{font-family:Poppins;src:url(fonts/poppins-bold.woff) format("woff");font-weight:600 800;font-display:swap}
 </style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
@@ -90,7 +92,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 </style>
 <div class="tape" id="tape" hidden aria-label="Latest trades"><div class="tape-in" id="tapeIn"></div></div>
 <header class="wrap head">
-  <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Grind Board</span><button class="pb" id="me"></button></div>
+  <div class="t hi rv"><div class="brand"><span class="logo"><i><svg viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><circle cx="50" cy="50" r="36" fill="none" stroke="#000" stroke-opacity=".2" stroke-width="12"/><circle cx="50" cy="50" r="36" fill="none" stroke="#000" stroke-width="12" stroke-linecap="round" stroke-dasharray="190 227" transform="rotate(-90 50 50)"/><circle cx="23" cy="22" r="17" fill="#fff"/><circle cx="23" cy="22" r="12.5" fill="#2ee88a"/><path d="M17.5 22.3l4 4 7.4-7.8" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Kept</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#5c5c62" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
     <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="pnlCard">💵 P&L card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
@@ -275,10 +277,11 @@ body{padding-bottom:110px}
   <button data-go="games"><span>🎮</span>Games<em class="tag">SOON</em></button>
   <button class="dme" id="dockMe" aria-label="Your profile and settings"><span class="dav">👤</span>You</button>
 </nav>
-<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · <span id="srvName">NqJonn's Community</span> · <span id="demo"></span></footer>
+<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Kept · <span id="srvName">NqJonn's Community</span> · <span id="demo"></span></footer>
 
-<script src="gb.js?v=23"></script>
+<script src="gb.js?v=24"></script>
 <script src="gb-cards.js?v=24"></script>
+<script src="kept-reveal.js?v=2"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
@@ -412,7 +415,7 @@ function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);
 function card(x,a,b,w,h){x.save();x.fillStyle="#0e0e10";rr(x,a,b,w,h,44);x.fill();x.strokeStyle="#222226";x.lineWidth=2;x.stroke();x.restore()}
 function ringC(x,cx,cy,r,w,p,col){x.lineCap="round";x.lineWidth=w;x.strokeStyle="#1c1c1f";x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();if(p>0){x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p/100));x.stroke()}}
 async function avatarC(x,m,cx,cy,r){x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fillStyle="#1f1f23";x.fill();x.clip();let ok=false;if(m.avatar){try{const im=await new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=rej;i.src=m.avatar});x.drawImage(im,cx-r,cy-r,r*2,r*2);ok=true}catch(e){}}if(!ok){x.fillStyle="#fff";x.font=F(800,r*1.05);x.textAlign="center";x.textBaseline="middle";x.fillText(m.name[0].toUpperCase(),cx,cy+r*.06)}x.restore();x.textAlign="left";x.textBaseline="alphabetic"}
-function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle="#000000";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillText("🔥",84,130);x.fillStyle="#f4f4f5";x.font=F(800,38);x.fillText("Grind Board",156,129);x.fillStyle="#8b8b92";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
+function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#f4f4f5");g.addColorStop(1,"#2ee88a");x.fillStyle="#000000";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillStyle="#000";x.font=F(800,38);x.fillText("✓",86,130);x.fillStyle="#f4f4f5";x.font=F(800,38);x.fillText("Kept",156,129);x.fillStyle="#8b8b92";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
 function foot(x){x.fillStyle="#5c5c62";x.font=F(600,30);x.textAlign="center";x.fillText(GB.serverName(),540,1862);x.textAlign="left"}
 function fit(x,t,max,w,size){let s=size;x.font=F(800,s);while(x.measureText(t).width>max&&s>30){s-=4;x.font=F(800,s)}return s}
 GB.recap=async m=>{await Promise.all([document.fonts.load("800 80px Outfit"),document.fonts.load("600 30px Outfit")]).catch(()=>{});const S=GB.state(),R=S.round,c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
@@ -442,7 +445,7 @@ GB.start(render);
 <script>
 {
 const intro=document.getElementById("intro");let seen=false;try{seen=sessionStorage.getItem("gb_intro")}catch(e){}
-if(seen||matchMedia("(prefers-reduced-motion:reduce)").matches)intro.remove();else{intro.querySelector("h1").innerHTML=[..."Grind Board"].map((c,i)=>`<span style="animation-delay:${.05+i*.045}s">${c===" "?"&nbsp;":c}</span>`).join("");setTimeout(()=>intro.remove(),2600);try{sessionStorage.setItem("gb_intro","1")}catch(e){}}
+if(seen||matchMedia("(prefers-reduced-motion:reduce)").matches)intro.remove();else{intro.querySelector("h1").innerHTML=[..."Kept"].map((c,i)=>`<span style="animation-delay:${.05+i*.045}s">${c===" "?"&nbsp;":c}</span>`).join("");setTimeout(()=>intro.remove(),2600);try{sessionStorage.setItem("gb_intro","1")}catch(e){}}
 document.querySelectorAll(".sh h2").forEach(h=>{h.innerHTML=`<span class="w">${h.innerHTML}</span>`;GB.onView(h.closest(".sh"),()=>{})});GB.onView(document.getElementById("col"),()=>{});
 const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
 document.addEventListener("pointermove",e=>{const t=e.target.closest(".t");if(t){const r=t.getBoundingClientRect();t.style.setProperty("--mx",e.clientX-r.left+"px");t.style.setProperty("--my",e.clientY-r.top+"px");

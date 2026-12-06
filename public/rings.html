@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Grind Board · Rings</title>
+<title>Kept · Rings</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="gb.css?v=11">
@@ -57,7 +57,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ring-bg{fill:none;stroke-width:12}.ring-fg{fill:none;stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset 1.6s cubic-bezier(.2,.9,.25,1)}
 </style>
 <header class="wrap head">
-  <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Grind Board</span><button class="pb" id="me"></button></div>
+  <div class="t hi rv"><div class="brand"><span class="logo"><i>🔥</i>Kept</span><button class="pb" id="me"></button></div>
     <div><span class="sm" style="color:#9aa1ae" id="rnd">Round 1</span><div class="day"><span id="dn">0</span><small> / <span id="dl">30</span> days</small></div></div>
     <div class="track" id="track"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="ab2" id="myCard">📱 My recap card</button><button class="ab2" id="crewCard2">👥 Crew card</button></div></div>
   <div class="t rv" style="transition-delay:.08s"><h3 style="font-size:18px">Crew today</h3><div class="stack" style="margin-top:12px"><svg viewBox="0 0 150 150" id="stk"></svg><ul id="stl"></ul></div></div>
@@ -135,7 +135,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <style>
 
 </style>
-<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Grind Board · NqJonn's Community · <span id="demo"></span></footer>
+<footer class="mut sm" style="padding:24px 0 44px;text-align:center">Kept · NqJonn's Community · <span id="demo"></span></footer>
 
 <script src="gb.js?v=11"></script>
 <script>
@@ -183,7 +183,7 @@ function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);
 function card(x,a,b,w,h){x.save();x.shadowColor="rgba(20,22,28,.06)";x.shadowBlur=30;x.shadowOffsetY=8;x.fillStyle="#fff";rr(x,a,b,w,h,44);x.fill();x.restore()}
 function ringC(x,cx,cy,r,w,p,col){x.lineCap="round";x.lineWidth=w;x.strokeStyle="#eef0f4";x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.stroke();if(p>0){x.strokeStyle=col;x.beginPath();x.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.min(1,p/100));x.stroke()}}
 async function avatarC(x,m,cx,cy,r){x.save();x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fillStyle=m.color;x.fill();x.clip();let ok=false;if(m.avatar){try{const im=await new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=rej;i.src=m.avatar});x.drawImage(im,cx-r,cy-r,r*2,r*2);ok=true}catch(e){}}if(!ok){x.fillStyle="#fff";x.font=F(800,r*1.05);x.textAlign="center";x.textBaseline="middle";x.fillText(m.name[0].toUpperCase(),cx,cy+r*.06)}x.restore();x.textAlign="left";x.textBaseline="alphabetic"}
-function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#ff5a1f");g.addColorStop(1,"#ffb800");x.fillStyle="#e9ecf2";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillText("🔥",84,130);x.fillStyle="#14161c";x.font=F(800,38);x.fillText("Grind Board",156,129);x.fillStyle="#6c7280";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
+function top(x,R){const g=x.createLinearGradient(0,0,1080,0);g.addColorStop(0,"#ff5a1f");g.addColorStop(1,"#ffb800");x.fillStyle="#e9ecf2";x.fillRect(0,0,1080,1920);x.fillStyle=g;rr(x,72,84,64,64,20);x.fill();x.font=F(400,36);x.fillText("🔥",84,130);x.fillStyle="#14161c";x.font=F(800,38);x.fillText("Kept",156,129);x.fillStyle="#6c7280";x.font=F(600,32);x.textAlign="right";x.fillText(`Round ${R.number} · Day ${R.day} of ${R.length}`,1008,128);x.textAlign="left"}
 function foot(x){x.fillStyle="#9aa1ae";x.font=F(600,30);x.textAlign="center";x.fillText("NqJonn's Community",540,1862);x.textAlign="left"}
 function fit(x,t,max,w,size){let s=size;x.font=F(800,s);while(x.measureText(t).width>max&&s>30){s-=4;x.font=F(800,s)}return s}
 GB.recap=async m=>{await document.fonts.load("800 80px Outfit");await document.fonts.load("600 30px Outfit");const S=GB.state(),R=S.round,c=document.createElement("canvas");c.width=1080;c.height=1920;const x=c.getContext("2d");top(x,R);
