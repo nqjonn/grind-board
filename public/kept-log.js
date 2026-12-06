@@ -71,7 +71,12 @@
 .kl .wh input{width:48px;height:48px;border:0;border-radius:50%;padding:0;background:none;cursor:pointer}
 .kl .wh input::-webkit-color-swatch-wrapper{padding:0}.kl .wh input::-webkit-color-swatch{border:3px solid #2a2a2e;border-radius:50%}.kl .wh input::-moz-color-swatch{border:3px solid #2a2a2e;border-radius:50%}
 .kl .sl{display:grid;grid-template-columns:64px minmax(0,1fr) 40px;align-items:center;gap:10px;font:500 13px Poppins,sans-serif;color:#a1a1aa}.kl .sl input{width:100%;accent-color:#2ee88a}.kl .sl b{color:#fff;text-align:right;font-weight:600}
-.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}.kl .kcrop{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid rgba(46,232,138,.35);background:rgba(46,232,138,.06)}.kl .kcrop[hidden]{display:none}.kl .kcrop p{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;font:500 12px Poppins,sans-serif;color:#a1a1aa}.kl .kcrop p button{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:none;color:#e4e4e7;font:600 12px Poppins,sans-serif;cursor:pointer}.kl .kpv canvas.crop{cursor:grab;touch-action:none}.kl .kpv canvas.crop:active{cursor:grabbing}.kl .ups .von{border-style:solid;border-color:#2ee88a;color:#2ee88a}#klVw{display:contents}
+.kl .ups{display:flex;gap:8px;flex-wrap:wrap}.kl .ups label,.kl .ups button{min-height:40px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px dashed rgba(255,255,255,.3);background:none;color:#e4e4e7;cursor:pointer;font:600 13px Poppins,sans-serif}.kl .ups input{display:none}
+.kl .bkb{display:block;margin:0 0 6px;padding:4px 0;border:0;background:none;color:#a1a1aa;font:600 13px Poppins,sans-serif;cursor:pointer}.kl .bkb:hover{color:#fff}
+.kl .go2{width:100%;min-height:50px;margin-top:10px;border-radius:16px;border:1px solid transparent;background:linear-gradient(#18181b,#18181b) padding-box,conic-gradient(from 200deg,#2ee88a,#60a5fa,#f472b6,#facc15,#2ee88a) border-box;color:#fff;font:600 16px Poppins,sans-serif;cursor:pointer}
+.kl.tr .dl{display:flex;flex-direction:column;width:min(580px,100%);height:auto;max-height:min(860px,100%)}
+.kl.tr .lc{display:contents}.kl.tr .hd{order:0;padding:22px 22px 6px}.kl.tr .rc{order:1;flex:1 1 auto;min-height:0;overflow:auto}
+.kl.tr .kpv,.kl.tr .cz,.kl.tr .note{display:none}.kl.tr .err{order:2;margin:0 22px}.kl.tr .go{order:3;margin:6px 22px 0;width:auto}.kl.tr .go2{order:4;margin:10px 22px 22px;width:auto}.kl .kcrop{display:grid;gap:8px;padding:12px;border-radius:14px;border:1px solid rgba(46,232,138,.35);background:rgba(46,232,138,.06)}.kl .kcrop[hidden]{display:none}.kl .kcrop p{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0;font:500 12px Poppins,sans-serif;color:#a1a1aa}.kl .kcrop p button{min-height:32px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:none;color:#e4e4e7;font:600 12px Poppins,sans-serif;cursor:pointer}.kl .kpv canvas.crop{cursor:grab;touch-action:none}.kl .kpv canvas.crop:active{cursor:grabbing}.kl .ups .von{border-style:solid;border-color:#2ee88a;color:#2ee88a}#klVw{display:contents}
 .kl .off{display:grid;place-items:center;text-align:center;gap:6px;padding:26px 10px;color:#a1a1aa}.kl .off b{font:700 20px Poppins,sans-serif;color:#fff}
 .kl.out .dl{animation:klAway .32s forwards}.kl.out .bk{animation:klFade .3s reverse forwards}
 @keyframes klFade{from{opacity:0}to{opacity:1}}
@@ -95,19 +100,19 @@
     try { Object.assign(d, JSON.parse(sessionStorage.getItem("kept_log_draft") || "{}"), { img: null }); } catch (e) {}
     const saveDraft = () => { try { const { img, ...rest } = d; sessionStorage.setItem("kept_log_draft", JSON.stringify(rest)); } catch (e) {} };
     let st = { ...K.getStyle() }; st.c = [...st.c];
-    const off = GB.offToday && GB.offToday(me), card = !!(off || opts.card);
+    const off = GB.offToday && GB.offToday(me), card = !!opts.card;
     const cs = { range: opts.range || "round", accounts: opts.accounts || null };
     const delay = (i) => `style="animation-delay:${0.35 + i * 0.09}s"`;
-    const el = document.createElement("div"); el.className = "kl"; el.dataset.r = d.result; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Log a trade");
+    const el = document.createElement("div"); el.className = card ? "kl" : "kl tr"; el.dataset.r = d.result; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Log a trade");
     const prev = (p) => p.pho ? `background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${esc(GB.keptBg() || me.cardBg || me.avatar || "")}) 50% 55%/cover,#333;color:#fff` : `background:radial-gradient(circle at 15% 10%,${p.c[0]},transparent 62%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 62%),radial-gradient(circle at 70% 0,${p.c[2]},transparent 55%),${p.b};color:${p.ink === "dark" ? "#0b0b0c" : "#fff"}`;
     el.innerHTML = `<div class="bk"></div><div class="dl">
-<div class="lc"><div class="hd"><div><b>${card ? "Your card" : "Log a trade"}</b><small>${card ? "Pick what it shows, then make it yours." : "Fill it in. Your card builds as you type."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
+<div class="lc"><div class="hd"><div><button class="bkb" data-k="back">← Back</button><b>${card ? "Your card" : "Log a trade"}</b><small>${card ? "Pick what it shows, then make it yours." : off ? "Markets are closed today." : "Fill it in, check your rules, lock it in."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
   <div class="kpv"><canvas width="${K.W}" height="${K.H}" aria-label="Your card, live preview"></canvas><i></i></div>
-  ${card ? `<button class="go" data-k="save">Save card</button>` : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}
+  ${card ? `<button class="go" data-k="save">Save card</button>` : `${off ? "" : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}<button class="go2" data-k="tocard">💵 P&amp;L card</button>`}
   <p class="note">${card ? "Shows on your story or IG post. " : "Posts to your wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
 <div class="rc">
 ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" role="group" aria-label="What the card shows">${Object.entries(K.RANGES).map(([k, l]) => `<button data-rg="${k}" class="${cs.range === k ? "on" : ""}" aria-pressed="${cs.range === k}">${l}</button>`).join("")}</div><div class="acc"><span>Accounts<small>Shows on the card. Your P&amp;L is multiplied by it.</small></span><span class="kst" id="klCA"><button data-a="-" aria-label="Fewer accounts">−</button><b id="klCAn">1</b><button data-a="+" aria-label="More accounts">+</button></span></div></section>` + (``) + `<div hidden>${""}</div>`.slice(0,0) + `<div class="ksec off" style="display:none" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
-  <section class="ksec" ${delay(0)}><h3>Your trade</h3>
+  ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades open on the next trading day. You can still make your P&amp;L card."}</span></div>` : `<section class="ksec" ${delay(0)}><h3>Your trade</h3>
     <div class="rs" role="group" aria-label="Result">${[["win", "🟢", "Win"], ["loss", "🔴", "Loss"], ["be", "⚪", "Break-even"]].map(([k, i, l]) => `<button class="${k} ${d.result === k ? "on" : ""}" data-r="${k}" aria-pressed="${d.result === k}"><i>${i}</i>${l}</button>`).join("")}</div>
     <label class="fl">Trade<input class="in" id="klT" maxlength="40" placeholder="NQ long" value="${esc(d.title)}" autocomplete="off"></label>
     <div class="two"><label class="fl">P&amp;L<input class="in big" id="klP" maxlength="20" inputmode="decimal" placeholder="+450" value="${esc(d.pnl)}" autocomplete="off"></label><label class="fl">R:R<input class="in big" id="klR" maxlength="12" placeholder="2R" value="${esc(d.rr)}" autocomplete="off"></label></div>
@@ -117,25 +122,27 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     <span class="lab">How did you feel?</span><div class="md" role="group" aria-label="Mood">${Object.entries(GB.MOODS || {}).map(([k, [e, l]]) => `<button data-m="${k}" class="${d.mood === k ? "on" : ""}" aria-pressed="${d.mood === k}"><span>${e}</span>${l}</button>`).join("")}</div>
     <label class="shot" id="klS"><input type="file" accept="image/*" hidden id="klF"><span>📎 Add a chart screenshot <span style="opacity:.6">(optional)</span><br><small style="opacity:.6">It goes on the proof wall</small></span></label>
   </section>
-  <section class="ksec" ${delay(1)}><h3>Today's rules <span id="klRp"></span></h3><div class="kpb"><b id="klRb"></b></div><div class="krl" id="klRl"></div></section>`}
-  <section class="ksec" ${delay(card ? 2 : 2)}><h3>Customize your card</h3>
+  <section class="ksec" ${delay(1)}><h3>Today's rules <span id="klRp"></span></h3><div class="kpb"><b id="klRb"></b></div><div class="krl" id="klRl"></div></section>`}`}
+  <section class="ksec cz" ${delay(2)}><h3>Customize your card</h3>
     <div class="pre" id="klPre">${K.PRESETS.map((p, i) => `<button data-i="${i}" aria-pressed="${p.n === st.n}" style="${prev(p)}">${p.n}</button>`).join("")}</div>
     <div class="wh">${["Glow 1", "Glow 2", "Glow 3", "Base"].map((l, i) => `<label><input type="color" data-c="${i}" value="${i < 3 ? st.c[i] : st.b}" aria-label="${l}">${l}</label>`).join("")}</div>
     <div class="sl"><span>Glow</span><input type="range" min="0" max="100" data-s="glow" value="${st.glow}"><b>${st.glow}%</b></div>
     <div class="sl"><span>Frost</span><input type="range" min="0" max="100" data-s="frost" value="${st.frost}"><b>${st.frost}%</b></div>
     <div class="sl"><span>Photo</span><input type="range" min="0" max="100" data-s="pho" value="${st.pho}"><b>${st.pho}%</b></div>
-    <div class="kcrop" id="klCrop" hidden><div class="sl"><span>Zoom</span><input type="range" min="100" max="300" id="klZ" value="100"><b>100%</b></div><p><span id="klCt">Drag the card to pick what shows.</span><button data-k="crst">Reset</button></p></div>
+    <div class="kcrop" id="klCrop" hidden><div class="sl"><span>Zoom</span><input type="range" min="-100" max="100" id="klZ" value="0"><b>100%</b></div><p><span id="klCt">Drag the card to pick what shows.</span><button data-k="crst">Reset</button></p></div>
     <div class="kseg" role="group" aria-label="Text color">${[["dark", "Dark text"], ["light", "Light text"]].map(([k, l]) => `<button data-ink="${k}" class="${st.ink === k ? "on" : ""}" aria-pressed="${st.ink === k}">${l}</button>`).join("")}</div>
     <div class="ups"><label>🖼 Background photo<input type="file" accept="image/*" id="klBg"></label>${GB.keptBg() ? `<button data-k="bgclr">Use my profile photo</button>` : ""}${card && GB._vid ? `<span id="klVw"></span>` : ""}</div>
   </section>
 </div></div>`;
     document.body.append(el);
-    if (matchMedia("(max-width:820px)").matches) { const g = el.querySelector(".go"); if (g) { const e2 = el.querySelector(".err"); if (e2) el.querySelector(".dl").append(e2); el.querySelector(".dl").append(g); } }
+    if (card && matchMedia("(max-width:820px)").matches) { const g = el.querySelector(".go"); if (g) { const e2 = el.querySelector(".err"); if (e2) el.querySelector(".dl").append(e2); el.querySelector(".dl").append(g); } }
     const cv = el.querySelector(".kpv canvas"), pv = el.querySelector(".kpv");
     const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 320); document.removeEventListener("keydown", onKey); };
     const onKey = (e) => { if (e.key === "Escape") close(); }; document.addEventListener("keydown", onKey);
     el.querySelector("[data-k=close]").onclick = close;
     el.querySelector(".bk").onclick = close;
+    el.querySelector("[data-k=back]").onclick = () => { K.setStyle(st); close(); if (opts.from === "trade") setTimeout(() => GB.openLog(), 330); };
+    el.querySelector("[data-k=tocard]")?.addEventListener("click", () => { saveDraft(); close(); setTimeout(() => GB.openLog({ card: true, from: "trade" }), 330); });
 
     // ---- the live card ----
     const avatar = await K.load(me.avatar);
@@ -168,14 +175,15 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     el.querySelectorAll("[data-ink]").forEach((b) => (b.onclick = () => { st.ink = b.dataset.ink; syncCtl(); restyle(); }));
     // Crop: zoom + drag the card to move the photo or video under it.
     const crop = el.querySelector("#klCrop"), kz = el.querySelector("#klZ"), media = () => (useVid && vid ? ["v", vid.videoWidth, vid.videoHeight] : photo && st.pho > 0 ? ["p", photo.width, photo.height] : null);
-    const updCrop = () => { const md = media(); crop.hidden = !md; cv.classList.toggle("crop", !!md); if (!md) return; const f = K.getFrame(md[0]); kz.value = Math.round(f.z * 100); kz.nextElementSibling.textContent = kz.value + "%"; el.querySelector("#klCt").textContent = md[0] === "v" ? "Drag the card to pick what part of your video shows." : "Drag the card to pick what part of your photo shows."; };
+    const s2z = (v) => (v < 0 ? 1 + v / 200 : 1 + v / 50), z2s = (z) => Math.round(z < 1 ? (z - 1) * 200 : (z - 1) * 50);
+    const updCrop = () => { const md = media(); crop.hidden = !md; cv.classList.toggle("crop", !!md); if (!md) return; const f = K.getFrame(md[0]); kz.value = z2s(f.z); kz.nextElementSibling.textContent = Math.round(f.z * 100) + "%"; el.querySelector("#klCt").textContent = md[0] === "v" ? "Drag the card to pick what part of your video shows." : "Drag the card to pick what part of your photo shows."; };
     const reframe = (md) => { if (md[0] === "p") restyle(); else if (!vraf) draw(); };
-    kz.oninput = () => { const md = media(); if (!md) return; const f = K.getFrame(md[0]); f.z = +kz.value / 100; const [sx, sy] = K.slack(md[1], md[2], f); if (sx <= 0) f.x = 0; if (sy <= 0) f.y = 0; K.setFrame(md[0], f); kz.nextElementSibling.textContent = kz.value + "%"; reframe(md); };
+    kz.oninput = () => { const md = media(); if (!md) return; const f = K.getFrame(md[0]); if (Math.abs(+kz.value) < 6) kz.value = 0; f.z = s2z(+kz.value); K.setFrame(md[0], f); kz.nextElementSibling.textContent = Math.round(f.z * 100) + "%"; reframe(md); };
     el.querySelector("[data-k=crst]").onclick = () => { const md = media(); if (!md) return; localStorage.removeItem("kept_frame_" + md[0]); updCrop(); reframe(md); };
     let drag = null;
     cv.addEventListener("pointerdown", (e) => { const md = media(); if (!md) return; drag = { md, x: e.clientX, y: e.clientY, f: K.getFrame(md[0]), w: cv.getBoundingClientRect().width }; cv.setPointerCapture(e.pointerId); e.preventDefault(); });
     cv.addEventListener("pointermove", (e) => { if (!drag) return; const { md, f } = drag, [sx, sy] = K.slack(md[1], md[2], f), H0 = drag.w * (632 / 946);
-      const nf = { ...f, x: sx > 0 ? Math.max(-1, Math.min(1, f.x - (2 * (e.clientX - drag.x)) / drag.w / sx)) : 0, y: sy > 0 ? Math.max(-1, Math.min(1, f.y - (2 * (e.clientY - drag.y)) / H0 / sy)) : 0 };
+      const nf = { ...f, x: Math.abs(sx) > 0.002 ? Math.max(-1, Math.min(1, f.x - (2 * (e.clientX - drag.x)) / drag.w / sx)) : 0, y: Math.abs(sy) > 0.002 ? Math.max(-1, Math.min(1, f.y - (2 * (e.clientY - drag.y)) / H0 / sy)) : 0 };
       K.setFrame(md[0], nf); reframe(md); });
     const endDrag = () => { drag = null; }; cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
     updCrop();
@@ -200,6 +208,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
       el.querySelector("[data-k=save]").onclick = () => { K.setStyle(st); close(); setTimeout(() => GB.keptPop({ range: cs.range, accounts: cs.accounts, video: useVid }, me), 280); };
       return;
     }
+    if (off) return;
 
     // ---- your trade ----
     const set = (k, v) => { d[k] = v; saveDraft(); draw(); };

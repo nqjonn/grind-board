@@ -92,6 +92,56 @@
     }, OW, OH, onP, 16e6);
   }
 
+  // ---------- Story layouts (1080x1920), kept clear of Instagram's top and bottom bars ----------
+  const SW = 1080, SH = 1920;
+  const STORIES = [{ id: "glow", n: "Glow" }, { id: "big", n: "Big number" }, { id: "clean", n: "Clean" }, { id: "full", n: "Full photo" }];
+  const wash = (() => { let c; return (src, w, h) => { c = c || document.createElement("canvas"); c.width = w; c.height = h; const z = c.getContext("2d"), iw = src.videoWidth || src.width, ih = src.videoHeight || src.height; if (iw) z.drawImage(src, ...cover(iw, ih, w, h, { x: 0, y: 0, z: 1 })); return c; }; })();
+  function storyDraw(x, kind, card, o) {
+    const { st, d, rc, media } = o, light = st.ink === "dark", ink = light ? "#0b0b0c" : "#fff", sub = light ? "rgba(11,11,12,.55)" : "rgba(255,255,255,.62)";
+    const cw = 960, ch = Math.round((cw * H) / W), cx = (SW - cw) / 2;
+    const shadowCard = (y, w = cw) => { const h = Math.round((w * H) / W), X = (SW - w) / 2; x.save(); x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 80; x.shadowOffsetY = 30; x.fillStyle = "#000"; rr(x, X + 8, y + 8, w - 16, h - 16, RAD * (w / W)); x.fill(); x.restore(); x.drawImage(card, X, y, w, h); return h; };
+    const brand = (y) => { x.save(); x.textBaseline = "middle"; x.font = "600 44px Poppins"; const t = "Kept", tw = x.measureText(t).width, total = 62 + tw; const X = (SW - total) / 2; x.translate(X, y - 31); x.scale(1.05, 1.05); mark(x, 0, 0, ink, st.b); x.restore(); x.fillStyle = ink; x.font = "600 44px Poppins"; x.textBaseline = "middle"; x.textAlign = "left"; x.fillText(t, (SW - total) / 2 + 70, y + 2); };
+    x.textAlign = "left"; x.fillStyle = st.b; x.fillRect(0, 0, SW, SH);
+    if (kind === "glow" || (kind === "full" && !media)) {
+      x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(wash(card, 4, 7), -300, -300, SW + 600, SH + 600);
+      x.fillStyle = light ? "rgba(255,255,255,.2)" : "rgba(0,0,0,.3)"; x.fillRect(0, 0, SW, SH);
+      [[120, 260, st.c[0]], [SW - 80, SH - 300, st.c[1]], [SW / 2, SH / 2, `rgb(${rc})`]].forEach(([gx, gy, col], i) => { const g = x.createRadialGradient(gx, gy, 0, gx, gy, i === 2 ? 700 : 900); g.addColorStop(0, col.startsWith("#") ? hexA(col, 0.45) : col.replace("rgb(", "rgba(").replace(")", ",.28)")); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, SW, SH); });
+      brand(330); shadowCard((SH - ch) / 2);
+      x.textAlign = "center"; x.fillStyle = sub; x.font = "500 34px Poppins"; x.fillText("Day trading journal", SW / 2, (SH + ch) / 2 + 110); x.textAlign = "left";
+    } else if (kind === "big") {
+      x.fillStyle = "#0a0a0b"; x.fillRect(0, 0, SW, SH);
+      const g = x.createRadialGradient(SW / 2, 520, 0, SW / 2, 520, 900); g.addColorStop(0, `rgba(${rc},.38)`); g.addColorStop(1, `rgba(${rc},0)`); x.fillStyle = g; x.fillRect(0, 0, SW, SH);
+      x.textAlign = "center"; x.fillStyle = "rgba(255,255,255,.6)"; x.font = "500 46px Poppins"; x.fillText(d.title, SW / 2, 420);
+      let fs = 230; x.font = `700 ${fs}px Poppins`; while (x.measureText(d.pnl).width > 960 && fs > 90) { fs -= 8; x.font = `700 ${fs}px Poppins`; }
+      x.fillStyle = "#fff"; if ("letterSpacing" in x) x.letterSpacing = "-6px"; x.fillText(d.pnl, SW / 2, 420 + fs * 0.95); if ("letterSpacing" in x) x.letterSpacing = "0px";
+      x.font = "600 40px Poppins"; x.fillStyle = `rgb(${rc})`; x.fillText(`${d.badge}  ·  ${d.stats[0][0]} win rate`, SW / 2, 420 + fs * 0.95 + 100); x.textAlign = "left";
+      shadowCard(1060, 900);
+    } else if (kind === "clean") {
+      brand(330); shadowCard((SH - ch) / 2);
+      x.textAlign = "center"; x.fillStyle = sub; x.font = "500 34px Poppins"; x.fillText(`${d.handle}  ·  Day trading journal`, SW / 2, (SH + ch) / 2 + 110); x.textAlign = "left";
+    } else {
+      const iw = media.videoWidth || media.width, ih = media.videoHeight || media.height; if (iw) x.drawImage(media, ...cover(iw, ih, SW, SH, getFrame(media.videoWidth ? "v" : "p")));
+      const g = x.createLinearGradient(0, SH * 0.35, 0, SH); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,.75)"); x.fillStyle = g; x.fillRect(0, 0, SW, SH);
+      shadowCard(SH - ch - 330);
+    }
+  }
+  // One story as a PNG data URL, or (video on) a 5-second story video.
+  async function saveStory(kind, o, onP) {
+    const V = GB._vid, card = document.createElement("canvas"); card.width = W; card.height = H;
+    const out = document.createElement("canvas"); out.width = SW; out.height = SH; const x = out.getContext("2d");
+    if (o.vid && V && V.pickMime()) {
+      try { o.vid.currentTime = 0; o.vid.play(); } catch (e) {}
+      const blob = await V.record((y, t) => { const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9)); paint(card, videoBg(o.st, o.vid), o.st, o.d, o.avatar, p, s); storyDraw(y, kind, card, { ...o, media: o.vid }); }, SW, SH, onP, 14e6);
+      return blob && V.saveBlob(blob, `kept-story-${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`);
+    }
+    paint(card, o.bg, o.st, o.d, o.avatar, 1, 1); storyDraw(x, kind, card, o);
+    return GB.saveImage(out.toDataURL("image/png"), `kept-story-${kind}.png`);
+  }
+  function storyThumbs(root, o) {
+    const card = document.createElement("canvas"); card.width = W; card.height = H; paint(card, o.bg, o.st, o.d, o.avatar, 1, 1);
+    const big = document.createElement("canvas"); big.width = SW; big.height = SH; const bx = big.getContext("2d");
+    root.querySelectorAll("[data-sty] canvas").forEach((c) => { storyDraw(bx, c.parentElement.dataset.sty, card, o); c.getContext("2d").drawImage(big, 0, 0, c.width, c.height); });
+  }
   const vidOn = () => { try { return localStorage.getItem("kept_vid") === "1"; } catch (e) { return false; } };
   const setVidOn = (v) => { try { localStorage.setItem("kept_vid", v ? "1" : "0"); } catch (e) {} };
   function mark(x, ax, ay, ink, base) {
@@ -175,6 +225,13 @@
 .kr .ctl{margin-top:16px;display:grid;gap:12px;opacity:0;transform:translateY(12px);transition:all .5s 1.1s}
 .kr.card .ctl{opacity:1;transform:none}
 .kr .sw{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.kr .sw[hidden]{display:none}.kr .kso{margin-top:4px;display:grid;gap:8px;justify-items:center}.kr .kso>span{display:flex;align-items:center;gap:8px;font:600 12px Poppins,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.7)}.kr .kso .ig{width:22px;height:22px;flex:none}
+.kr .skip.kbk{left:14px;right:auto}
+.kr .kso div{display:flex;gap:10px;justify-content:center}
+.kr .kso button{display:grid;gap:5px;justify-items:center;padding:0;border:0;background:none;color:#e4e4e7;font:600 11px Poppins,sans-serif;cursor:pointer}
+.kr .kso canvas{width:54px;height:96px;border-radius:10px;border:2px solid rgba(255,255,255,.18);box-shadow:0 8px 20px rgba(0,0,0,.4);transition:transform .2s,border-color .2s}
+.kr .kso button:hover canvas,.kr .kso button:focus-visible canvas{transform:translateY(-3px);border-color:#2ee88a}
+.kr .kso button[disabled]{opacity:.6;cursor:wait}
 .kr .sw button{width:38px;height:38px;border-radius:12px;border:2px solid rgba(255,255,255,.15);cursor:pointer;padding:0}
 .kr .sw button[aria-pressed=true]{border-color:#fff;transform:scale(1.08)}
 .kr .sw label{width:38px;height:38px;border-radius:12px;border:2px dashed rgba(255,255,255,.35);display:grid;place-items:center;cursor:pointer;position:relative;overflow:hidden;font-size:18px}
@@ -208,9 +265,9 @@
     el.innerHTML = `<div class="bk"></div><canvas class="fx"></canvas><div class="wave"></div><div class="wave w2"></div>
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
-<div class="ctl"><div class="sw">${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">${vid && GB._vid.pickMime() ? "Save video" : "Save card"}</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div></div></div>
-<button class="skip" data-k="done">Close</button>`;
+<div class="ctl"><div class="sw"${t.summary || t.range ? " hidden" : ""}>${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
+<div class="bt"><button class="pri" data-k="save">${vid && GB._vid.pickMime() ? "Save video" : "Save card"}</button>${t.summary || t.range ? `<button data-k="more">Edit card</button>` : ""}<button data-k="done">Done</button></div>${t.summary || t.range ? `<div class="kso"><span><svg class="ig" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igG" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6.5" fill="url(#igG)"/><rect x="5" y="5" width="14" height="14" rx="4.2" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>Save for your Instagram story</span><div>${STORIES.map((k) => `<button data-sty="${k.id}" aria-label="Save ${k.n} story"><canvas width="108" height="192"></canvas>${k.n}</button>`).join("")}</div></div>` : ""}</div></div>
+<button class="skip kbk" data-k="back">← Back</button><button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");
     let alive = true; const close = () => { alive = false; el.style.transition = "opacity .25s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 260); document.removeEventListener("keydown", onKey); };
@@ -241,13 +298,19 @@
       setTimeout(() => { if (!alive) return; ring.classList.add("out"); el.classList.add("card"); countUp(); }, 1250);
     }
 
-    const redraw = () => { bg = vid ? videoBg(st, vid) : background(st, photo); paint(cv, bg, st, d, avatar, 1, 1); };
+    const so = () => ({ st, d, rc, avatar, vid, bg: vid ? videoBg(st, vid) : bg, media: vid || (photo && st.pho > 0 ? photo : null) });
+    const thumbs = () => { const r = el.querySelector(".kso"); if (r) storyThumbs(r, so()); };
+    const redraw = () => { bg = vid ? videoBg(st, vid) : background(st, photo); paint(cv, bg, st, d, avatar, 1, 1); thumbs(); };
+    setTimeout(() => alive && thumbs(), calm ? 0 : 1300);
     el.querySelector(".sw").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; st = { ...PRESETS[+b.dataset.i] }; setStyle(st); el.querySelectorAll(".sw button").forEach((x) => x.setAttribute("aria-pressed", x === b)); redraw(); });
     el.querySelector(".sw input").addEventListener("input", (e) => { const c = e.target.value; st = { ...st, n: "Custom", c: [c, st.c[1] === "#ffffff" ? c : st.c[1], st.c[2]], glow: Math.max(st.glow, 60) }; setStyle(st); el.querySelectorAll(".sw button").forEach((x) => x.setAttribute("aria-pressed", "false")); redraw(); });
     el.addEventListener("click", async (e) => {
+      const sb = e.target.closest("[data-sty]");
+      if (sb) { if (sb.disabled) return; sb.disabled = true; const lab = sb.lastChild, was = lab.textContent;
+        try { await saveStory(sb.dataset.sty, so(), (p) => (lab.textContent = Math.round(p * 100) + "%")); } catch (err) { GB.toast("Couldn't save the story. Try again.", true); } finally { sb.disabled = false; lab.textContent = was; } return; }
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
-      if (k === "done") return close();
-      if (k === "more") { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
+      if (k === "done" || k === "back" && !(t.summary || t.range)) return close();
+      if (k === "more" || (k === "back" && (t.summary || t.range))) { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
       if (k === "save" && vid && GB._vid.pickMime()) { const b = e.target.closest("button"); b.disabled = true; try { const blob = await recordCard(st, d, avatar, vid, (p) => (b.textContent = `Recording… ${Math.round(p * 100)}%`)); b.textContent = "Opening…"; if (blob) await GB._vid.saveBlob(blob, `kept-${(d.title || "pnl").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${blob.type.includes("mp4") ? "mp4" : "webm"}`); } catch (err) { GB.toast("Couldn't save the video. Try again.", true); } finally { b.disabled = false; b.textContent = "Save video"; } return; }
       if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; paint(cv, bg, st, d, avatar, 1, 1); try { await GB.saveImage(cv.toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });

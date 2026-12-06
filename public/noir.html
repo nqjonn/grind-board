@@ -284,8 +284,8 @@ body{padding-bottom:110px}
 
 <script src="gb.js?v=27"></script>
 <script src="gb-cards.js?v=25"></script>
-<script src="kept-reveal.js?v=10"></script>
-<script src="kept-log.js?v=8"></script>
+<script src="kept-reveal.js?v=12"></script>
+<script src="kept-log.js?v=9"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=GB.esc;let S,calSel=null;
@@ -335,7 +335,7 @@ function AT(m){if(RANGE==="all"&&m.allTime){const a=m.allTime;return{pnl:a.pnl,w
 const label=()=>RANGE==="all"?"all time":"this round";
 function drawPnl(){const ms=S.members,all=ms.map(AT),crew=all.reduce((a,x)=>a+x.pnl,0),tw=all.reduce((a,x)=>a+x.w,0),tl=all.reduce((a,x)=>a+x.l,0);
  $("pnlSub").textContent=RANGE==="all"?`Every trade the crew has logged · ${S.roundsPlayed||1} round${(S.roundsPlayed||1)===1?"":"s"}`:"Adds up automatically from every logged trade this round";
- $("crew").className="t crew rv in"+(crew<0?" neg":"");$("crew").innerHTML=`<span>Crew P&amp;L ${label()}</span><b data-m="${crew}">$0</b><span>${tw} wins · ${tl} losses · ${tw+tl?Math.round(tw/(tw+tl)*100):0}% win rate</span>`;
+ $("crew").className="t crew rv in"+(crew<0?" neg":"");$("crew").innerHTML=`<span>Group P&amp;L ${label()}</span><b data-m="${crew}">$0</b><span>${tw} wins · ${tl} losses · ${tw+tl?Math.round(tw/(tw+tl)*100):0}% win rate</span>`;
  const cb=$("crew").querySelector("[data-m]");fitEl(cb,GB.money(crew));GB.onView($("crew"),()=>GB.count(cb,+cb.dataset.m,v=>GB.money(v)));
  const bp=ms.map(m=>[m,AT(m)]).sort((a,b)=>b[1].pnl-a[1].pnl),mx=Math.max(1,...bp.map(([,x])=>Math.abs(x.pnl)));
  $("plist").innerHTML=bp.map(([m,x])=>`<div class="prow" data-id="${E(m.id)}">${GB.avatar(m,40)}<div><div style="display:flex;justify-content:space-between;gap:8px"><b>${E(m.name)}</b><span class="wl">${x.w}W · ${x.l}L · ${x.rate}%</span></div><div class="pbar"><i data-w="${Math.abs(x.pnl)/mx*100}" style="background:${x.pnl>=0?'var(--g)':'var(--r)'}"></i></div></div><span class="pv ${x.pnl>=0?'up':'dn'}">${GB.money(x.pnl)}</span></div>`).join("");
@@ -439,7 +439,7 @@ GB.groupRecap=async()=>{await Promise.all([document.fonts.load("800 80px Outfit"
  const all=S.members,done=all.filter(m=>m.today.done.length).length,perf=all.filter(m=>GB.pct(m)===100).length,avgR=Math.round(all.reduce((a,m)=>a+GB.avg(m),0)/(all.length||1)),crew=all.reduce((a,m)=>a+GB.pnl(m),0),tw=all.reduce((a,m)=>a+GB.rec(m).w,0),tl=all.reduce((a,m)=>a+GB.rec(m).l,0);
  card(x,72,400,936,380);ringC(x,250,590,140,34,avgR,"#6b6b72");ringC(x,250,590,96,34,done/(all.length||1)*100,"#f4f4f5");ringC(x,250,590,52,34,perf/(all.length||1)*100,"#2ee88a");
  [["#6b6b72","Avg rules followed",avgR+"%"],["#f4f4f5","Checked in today",`${done}/${all.length}`],["#2ee88a","Perfect days today",perf]].forEach(([col,l,v],i)=>{const y=492+i*100;x.fillStyle=col;x.beginPath();x.arc(452,y-12,10,0,Math.PI*2);x.fill();x.fillStyle="#8b8b92";x.font=F(600,28);x.fillText(l,476,y-2);x.fillStyle="#f4f4f5";x.font=F(800,48);x.fillText(String(v),476,y+50)});
- card(x,72,810,936,180);x.fillStyle="#8b8b92";x.font=F(600,30);x.fillText("Crew P&L this round",116,870);x.fillStyle=crew>=0?"#2ee88a":"#ff4d5e";fit(x,GB.money(crew),620,0,64);x.fillText(GB.money(crew),116,948);x.fillStyle="#8b8b92";x.font=F(600,30);x.textAlign="right";x.fillText(`${tw}W · ${tl}L`,964,940);x.textAlign="left";
+ card(x,72,810,936,180);x.fillStyle="#8b8b92";x.font=F(600,30);x.fillText("Group P&L this round",116,870);x.fillStyle=crew>=0?"#2ee88a":"#ff4d5e";fit(x,GB.money(crew),620,0,64);x.fillText(GB.money(crew),116,948);x.fillStyle="#8b8b92";x.font=F(600,30);x.textAlign="right";x.fillText(`${tw}W · ${tl}L`,964,940);x.textAlign="left";
  const top0=1020,h=Math.min(120,(1800-top0-40)/Math.max(1,ms.length));card(x,72,top0,936,h*ms.length+40);
  for(let i=0;i<ms.length;i++){const m=ms[i],y=top0+20+i*h,cy=y+h/2;if(i){x.fillStyle="#1c1c1f";x.fillRect(116,y,848,2)}await avatarC(x,m,150,cy,h*.3);x.fillStyle="#f4f4f5";fit(x,m.name,330,0,40);x.fillText(m.name,206,cy-2);x.fillStyle="#8b8b92";x.font=F(600,26);x.fillText(`🔥 ${GB.streak(m)}  ·  ${GB.rec(m).w}W ${GB.rec(m).l}L`,206,cy+36);
   const p=GB.avg(m);ringC(x,640,cy,h*.3,12,p,m.color);x.fillStyle="#f4f4f5";x.textAlign="center";{let s=26;x.font=F(800,s);while(x.measureText(p+"%").width>h*.44&&s>12){s-=2;x.font=F(800,s)}}x.fillText(p+"%",640,cy+9);const v=GB.pnl(m);x.textAlign="right";x.fillStyle=v>=0?"#2ee88a":"#ff4d5e";fit(x,GB.money(v),250,0,42);x.fillText(GB.money(v),964,cy+14);x.textAlign="left"}
