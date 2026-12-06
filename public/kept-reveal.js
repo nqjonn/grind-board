@@ -74,7 +74,13 @@
     x.globalAlpha = 1;
   }
   function details(m, t) {
-    const S = GB.state(), num = t.pnlNum, res = t.result || "win";
+    const S = GB.state();
+    if (t && t.summary) {
+      const v = GB.pnl(m), rc = GB.rec(m), perf = (m.days || []).filter((x) => x === 100).length;
+      return { result: v < 0 ? "loss" : "win", num: v, pnl: GB.money(v), title: "P&L this round", top: `Round ${S.round.number} · Day ${S.round.day}`, badge: `${rc.w}W · ${rc.l}L`, handle: "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, ""),
+        stats: [[GB.winRate(m) + "%", "Win rate"], [String(perf), perf === 1 ? "Perfect day" : "Perfect days"], ["🔥 " + GB.streak(m), "Streak"]] };
+    }
+    const num = t.pnlNum, res = t.result || "win";
     const badge = t.rr ? `${res === "loss" ? "▼" : "▲"} ${t.rr}` : res === "win" ? "▲ Win" : res === "loss" ? "▼ Loss" : "• Break-even";
     return { result: res, num: typeof num === "number" ? num : null, pnl: typeof num === "number" ? GB.money(num) : t.pnl || (res === "be" ? "$0" : "—"), title: t.title || "Trade", top: `Round ${S.round.number} · Day ${S.round.day}`, badge, handle: "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, ""),
       stats: [[GB.winRate(m) + "%", "Win rate"], [(t.accounts || 1) + "×", (t.accounts || 1) === 1 ? "Account" : "Accounts"], [`${m.today.done.length}/${m.rules.length || 0}`, "Rules"]] };
@@ -111,8 +117,8 @@
 .kr .sw button[aria-pressed=true]{border-color:#fff;transform:scale(1.08)}
 .kr .sw label{width:38px;height:38px;border-radius:12px;border:2px dashed rgba(255,255,255,.35);display:grid;place-items:center;cursor:pointer;position:relative;overflow:hidden;font-size:18px}
 .kr .sw input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.kr .bt{display:flex;gap:10px;justify-content:center}
-.kr .bt button{min-height:46px;padding:0 22px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:600 15px Poppins,sans-serif;cursor:pointer}
+.kr .bt{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.kr .bt button{min-height:46px;padding:0 18px;white-space:nowrap;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:600 15px Poppins,sans-serif;cursor:pointer}
 .kr .bt .pri{background:#2ee88a;border-color:#2ee88a;color:#03140a}
 .kr .skip{position:absolute;top:14px;right:14px;min-height:40px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#d4d4d8;font:600 13px Poppins,sans-serif;cursor:pointer}
 @keyframes krDraw{to{stroke-dashoffset:0}}@keyframes krPop{to{transform:scale(1)}}
@@ -121,23 +127,26 @@
 @keyframes krShine{from{left:-60%}to{left:130%}}
 @media (prefers-reduced-motion:reduce){.kr *{animation:none!important;transition:none!important}.kr .ring{display:none}.kr .st,.kr .hd,.kr .ctl{opacity:1;transform:none}.kr .cw{transform:none;filter:none}}`;
   let styled = false;
+  GB._kept = { details, background, paint, getStyle, setStyle, PRESETS, W, H, load, css: () => css };
 
+  // Tap your P&L card: the same show, with your round totals.
+  GB.keptRound = (m = GB.me()) => m && GB.keptPop({ summary: true }, m);
   GB.keptPop = async (t, m = GB.me()) => {
     if (!m || !t) return;
     if (!styled) { const s = document.createElement("style"); s.textContent = css; document.head.append(s); styled = true; }
     document.querySelector(".kr")?.remove();
     try { await Promise.all([document.fonts.load("600 60px Poppins"), document.fonts.load("500 22px Poppins")]); } catch (e) {}
-    const d = details(m, t), res = d.result, rc = res === "loss" ? "255,77,94" : res === "be" ? "161,161,170" : "46,232,138";
+    const d = details(m, t), res = t.result === "be" ? "be" : d.result, rc = res === "loss" ? "255,77,94" : res === "be" ? "161,161,170" : "46,232,138";
     let st = getStyle();
     const [photo, avatar] = await Promise.all([load(m.cardBg || m.avatar), load(m.avatar)]);
     let bg = background(st, photo);
     const el = document.createElement("div"); el.className = "kr"; el.style.setProperty("--rc", rc); el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Trade logged");
-    const head = res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
+    const head = t.summary ? [d.num >= 0 ? "Your round so far." : "Round's not over.", `${d.badge} · ${GB.winRate(m)}% win rate`] : t.preview ? ["Looking good.", "This is your card."] : res === "win" ? ["Win locked in.", "Posted to your wins channel."] : res === "loss" ? ["Loss taken clean.", "Rules first. Posted to your losses channel."] : ["Break-even. Logged.", "Capital kept."];
     el.innerHTML = `<div class="bk"></div><canvas class="fx"></canvas><div class="wave"></div><div class="wave w2"></div>
 <svg class="ring" viewBox="0 0 180 180" aria-hidden="true"><circle cx="90" cy="90" r="70" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="14"/><circle class="p" cx="90" cy="90" r="70" fill="none" stroke="rgb(${rc})" stroke-width="14" stroke-linecap="round" transform="rotate(-90 90 90)"/><g class="dot"><circle cx="90" cy="90" r="40" fill="rgb(${rc})"/></g>${res === "loss" ? `<path class="ck" d="M74 74l32 32M106 74l-32 32" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : res === "be" ? `<path class="ck" d="M72 90h36" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round"/>` : `<path class="ck" d="M72 91l13 13 25-27" fill="none" stroke="#0b0b0c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>
 <div class="st"><div class="hd"><b>${head[0]}</b><span>${esc(head[1])}</span></div><div class="cw"><canvas class="krc" width="${W}" height="${H}" aria-label="Your P&L card"></canvas><div class="shine"></div></div>
 <div class="ctl"><div class="sw">${PRESETS.map((p, i) => `<button data-i="${i}" title="${p.n}" aria-label="${p.n} colors" aria-pressed="${p.n === st.n}" style="background:${p.pho ? `url(${esc(m.cardBg || m.avatar || "")}) 50% 50%/cover,#333` : `radial-gradient(circle at 15% 10%,${p.c[0]},transparent 65%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 65%),${p.b}`}"></button>`).join("")}<label title="Pick your own color" aria-label="Pick your own color">🎨<input type="color" value="${st.c[0]}"></label></div>
-<div class="bt"><button class="pri" data-k="save">Save card</button><button data-k="done">Done</button></div></div></div>
+<div class="bt"><button class="pri" data-k="save">Save card</button>${t.summary ? `<button data-k="more">More styles</button>` : ""}<button data-k="done">Done</button></div></div></div>
 <button class="skip" data-k="done">Close</button>`;
     document.body.append(el);
     const cv = el.querySelector("canvas.krc"), fx = el.querySelector("canvas.fx"), ring = el.querySelector(".ring");
@@ -174,6 +183,7 @@
     el.addEventListener("click", async (e) => {
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
       if (k === "done") return close();
+      if (k === "more") { close(); return GB.showPnlCard && GB.showPnlCard(m); }
       if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; paint(cv, bg, st, d, avatar, 1, 1); try { await GB.saveImage(cv.toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });
   };

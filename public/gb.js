@@ -383,16 +383,8 @@
           ${me.rules.length ? me.rules.map((r, k) => `<button class="gb-rule ${me.today.done.includes(k) ? "y" : ""}" data-a="tick" data-k="${k}"><span class="gb-ck">✓</span>${esc(r)}</button>`).join("") : `<p class="gb-mut">No rules yet. Add some below.</p>`}
           ${skipRow}
         </section>
-        <section class="gb-sec" id="gbSecLog"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to #wins or #losses in Discord. A screenshot also goes on the proof wall.</p>
-          <input class="gb-in" id="gbTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title || "")}">
-          <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-a="res" data-r="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
-          <div class="gb-side" role="group" aria-label="Long or short">${[["long", "📈 Long"], ["short", "📉 Short"]].map(([k, l]) => `<button class="${d.side === k ? "on " + k : ""}" data-a="side" data-v="${k}" aria-pressed="${d.side === k}">${l}</button>`).join("")}</div>
-          <div class="gb-two"><input class="gb-in" id="gbPnl" maxlength="20" placeholder="P&L, like +450 (optional)" value="${esc(d.pnl || "")}"><input class="gb-in" id="gbRr" maxlength="12" placeholder="R:R, like 2R or 1:3" value="${esc(d.rr || "")}"></div>
-          <div class="gb-acc"><span>Accounts <small>copy trading? it multiplies your P&L</small></span><div class="gb-step"><button data-a="accm" aria-label="Fewer accounts">−</button><b>${d.accounts || me.accounts || 1}</b><button data-a="accp" aria-label="More accounts">+</button></div></div>
-          <div class="gb-gm"><span class="gb-mut gb-sm">Grade it</span><div class="gb-grade" role="group" aria-label="Trade grade">${"ABCDF".split("").map((g) => `<button class="${d.grade === g ? "on g" + g : ""}" data-a="grade" data-g="${g}" aria-pressed="${d.grade === g}">${g}</button>`).join("")}</div></div>
-          <div class="gb-gm"><span class="gb-mut gb-sm">How did you feel?</span><div class="gb-mood" role="group" aria-label="Mood">${Object.entries(GB.MOODS).map(([k, [e, l]]) => `<button class="${d.mood === k ? "on" : ""}" data-a="mood" data-m="${k}" aria-pressed="${d.mood === k}" title="${l}"><span>${e}</span>${l}</button>`).join("")}</div></div>
-          <label class="gb-attach" id="gbTdrop"><input type="file" accept="image/*" id="gbTimg" hidden>${tradeImg ? `<img src="${tradeImg}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" data-a="clrimg" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
-          <p class="gb-err" id="gbTerr"></p><button class="gb-btn gb-wide" data-a="log">Log trade</button>
+        <section class="gb-sec" id="gbSecLog"><h4>Log a trade</h4><p class="gb-mut gb-sm">Posts to your wins or losses channel. A screenshot also goes on the proof wall.</p>
+          <button class="gb-btn gb-wide gb-logbig" data-a="openlog">＋ Log a trade</button>
           ${today.length && !off ? `<div class="gb-trades">${today.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${esc(t.pnl || "")}</b><button data-a="tcard" data-id="${esc(t.id)}" aria-label="Make a card for this trade" title="Trade card">📸</button><button data-a="edtrade" data-id="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button><button data-a="deltrade" data-id="${esc(t.id)}" aria-label="Delete trade">✕</button></div>`).join("")}</div>` : ""}
         </section>${off ? `</div>` : ""}
         <section class="gb-sec"><div class="gb-row"><h4>My rules</h4><button class="gb-link" data-a="edit">${editing ? "Done" : "Edit"}</button></div>
@@ -459,6 +451,7 @@
         if (a === "side") { const d = draftGet(); keepTyped(d); d.side = d.side === b.dataset.v ? null : b.dataset.v; draftSet(d); return refresh(); }
         if (a === "grade") { const d = draftGet(); keepTyped(d); d.grade = d.grade === b.dataset.g ? null : b.dataset.g; draftSet(d); return refresh(); }
         if (a === "mood") { const d = draftGet(); keepTyped(d); d.mood = d.mood === b.dataset.m ? null : b.dataset.m; draftSet(d); return refresh(); }
+        if (a === "openlog") { close(); return GB.openLog ? GB.openLog() : null; }
         if (a === "log") {
           const d = draftGet(), title = el.querySelector("#gbTitle").value.trim(), pnl = el.querySelector("#gbPnl").value.trim(), err = el.querySelector("#gbTerr");
           if (!title) return (err.textContent = "Add a short title, like NQ long.");
@@ -474,8 +467,8 @@
         if (a === "addrule") { const i = el.querySelector("#gbNew"); const v = i.value.trim(); if (!v) return i.focus(); if (me.rules.length >= 20) return GB.toast("Max 20 rules.", true); me.rules.push(v); saveRules(me); refresh(); el.querySelector("#gbNew").focus(); return; }
         if (a === "proof") return GB.uploadProof();
         if (a === "recap") return GB.showRecap(me);
-        if (a === "pnlcard") return GB.showPnlCard(me);
-        if (a === "tcard") return GB.showPnlCard(me, me.trades.find((t) => String(t.id) === b.dataset.id));
+        if (a === "pnlcard") { close(); return GB.keptRound ? GB.keptRound(me) : GB.showPnlCard(me); }
+        if (a === "tcard") { const tr = me.trades.find((t) => String(t.id) === b.dataset.id); if (GB.keptPop && tr) { close(); return GB.keptPop(tr, me); } return GB.showPnlCard(me, tr); }
         if (a === "logout") { if (GB.demo) { S.me = null; store.set("gb_demo_me", null); } else { await api("logout"); keep(null); S.me = null; } render(S); return refresh(); }
       }));
       const t = el.querySelector("#gbTitle"), p = el.querySelector("#gbPnl");
@@ -489,7 +482,7 @@
       const av = el.querySelector("#gbAv");
       av && (av.onchange = async () => { const f = av.files[0]; av.value = ""; if (!f) return; const url = await GB.cropImage(f, { aspect: 1, round: true, out: 512, title: "Crop your profile photo" }); if (!url) return; try { me.avatar = GB.demo ? url : (await api("avatar", { image: url })).url; render(S); refresh(); GB.toast("Profile photo updated"); } catch (e) { GB.toast(e.message, true); } });
     }
-    return { open(focus) { open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
+    return { open(focus) { if (focus === "log" && GB.openLog && GB.me() && !GB.offToday(GB.me())) { if (open) close(); return GB.openLog(); } open = true; el.innerHTML = body(); bind(); el.classList.add("on"); bg.classList.add("on"); el.focus?.();
       if (focus) setTimeout(() => { const sec = el.querySelector(focus === "log" ? "#gbSecLog" : "#gbSecRules"); if (sec) el.scrollTop = sec.offsetTop - 12; if (focus === "log") el.querySelector("#gbTitle")?.focus({ preventScroll: true }); }, 60); }, close, refresh, isOpen: () => open };
   })();
   GB.niceDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -569,7 +562,7 @@
       <div class="gb-megrid">${tile("W–L", `${d.w}–${d.l}`, `${d.rate}% win rate${d.be ? ` · ${d.be} BE` : ""}`)}${tile("Perfect days", d.perfect, `${d.rules}% avg rules`)}${tile("Trades", d.w + d.l + d.be)}${d.streak != null ? tile("Best streak", `${d.streak} 🔥`, "days in a row") : tile("Streak now", `${GB.streak(me)} 🔥`, "days in a row")}</div>
       <div class="gb-meact"><button class="gb-btn gb-ghost" id="gbMeCard">📸 P&L card</button><button class="gb-btn gb-ghost" id="gbMeSet">⚙️ Settings</button></div></div>`);
     document.querySelectorAll(".gb-merange [data-r]").forEach((b) => (b.onclick = () => GB.showMe(b.dataset.r)));
-    document.getElementById("gbMeCard").onclick = () => GB.showPnlCard(me);
+    document.getElementById("gbMeCard").onclick = () => { if (GB.keptRound) { closeModal(); return GB.keptRound(me); } GB.showPnlCard(me); };
     document.getElementById("gbMeSet").onclick = () => { closeModal(); drawer.open(); };
     document.getElementById("gbMeAv").onchange = async (e) => {
       const f = e.target.files[0]; e.target.value = ""; if (!f) return;
