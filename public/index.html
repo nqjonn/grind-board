@@ -279,7 +279,7 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Kept · <span id="srvName">NqJonn's Community</span> · <span id="demo"></span></footer>
 
-<script src="gb.js?v=26"></script>
+<script src="gb.js?v=27"></script>
 <script src="gb-cards.js?v=24"></script>
 <script src="kept-reveal.js?v=4"></script>
 <script src="kept-log.js?v=3"></script>
@@ -346,7 +346,7 @@ function drawTape(){const el=$("tape"),items=GB.tape();if(!items.length){el.hidd
  const one=items.map(({m,t})=>{const v=t.pnlNum,c=t.result==="win"?"up":t.result==="loss"?"dn":"be",a=t.result==="win"?"▲":t.result==="loss"?"▼":"●";return `<span class="ti"><b>${E(m.name)}</b><em class="${c}">${v!=null?GB.money(v):t.result==="win"?"WIN":t.result==="loss"?"LOSS":"BE"} ${a}</em><span>${E(t.title||"")}</span></span>`}).join("");
  const inn=$("tapeIn");inn.innerHTML=one+one;inn.style.animationDuration=Math.max(18,items.length*4.5)+"s"}
 function drawFin(){const el=$("fin"),me=GB.me();
- if(me&&GB.offToday(me)){const off=GB.offToday(me),nx=GB.nextOn();el.innerHTML=`<div class="t fin-c fin-off"><div class="fin-h"><div><h2>${off==="Skip day"?"Taking today off 🌴":off==="Weekend"?"Weekend 🌴":E(off)+" 🌴"}</h2><span class="mut sm">${off==="Skip day"?"Today won't count for or against you. Your streak is safe.":"Markets are closed. No check-ins or trades today, and nobody's streak breaks."}${nx?` Back on <b>${nx}</b>.`:""}</span></div>${off==="Skip day"?`<button class="fin-more" id="finUn">Undo skip day</button>`:""}</div></div>`;const u=$("finUn");if(u)u.onclick=()=>GB.openProfile("rules");return}
+ if(me&&GB.offToday(me)){const off=GB.offToday(me),nx=GB.nextOn();el.innerHTML=`<div class="t fin-c fin-off"><div class="fin-h"><div><h2>${off==="Skip day"?"Taking today off 🌴":off==="Weekend"?"Weekend 🌴":E(off)+" 🌴"}</h2><span class="mut sm">${off==="Skip day"?"Today won't count for or against you. Your streak is safe.":"Markets are closed. No check-ins or trades today, and nobody's streak breaks."}${nx?` Back on <b>${nx}</b>.`:""}</span></div><span style="display:flex;gap:8px;flex-wrap:wrap">${off==="Skip day"?`<button class="fin-more" id="finUn">Undo skip day</button>`:""}<button class="fin-more" id="finStyle">🎨 Style your card</button></span></div></div>`;const u=$("finUn");if(u)u.onclick=()=>GB.openProfile("rules");const fs=$("finStyle");if(fs)fs.onclick=()=>GB.openLog?GB.openLog():GB.openProfile();return}
  if(!me){el.innerHTML=`<div class="t fin-c"><div class="fin-h"><div><h2>Finish your board</h2><span class="mut sm">Your rules and your trade, every day.</span></div></div><button class="fin-go" id="finIn">Log in with Discord</button></div>`;$("finIn").onclick=GB.openProfile;return}
  const p=GB.pct(me),n=me.rules.length,d=me.today.done.length,tt=me.trades.filter(t=>t.day===S.round.day),s1=n&&p===100,s2=tt.length>0,steps=(s1?1:0)+(s2?1:0),all=steps===2;
  const rules=n?me.rules.map((r,k)=>`<button class="fin-r ${me.today.done.includes(k)?"y":""}" data-k="${k}"><i>✓</i>${E(r)}</button>`).join(""):`<button class="fin-add" data-f="rules">+ Add your rules</button>`;

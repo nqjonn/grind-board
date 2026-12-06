@@ -495,7 +495,7 @@
     const old = document.querySelector(".gb-qs"); if (old) old.remove();
     const w = document.createElement("div"); w.className = "gb-qs";
     const p = GB.pct(me), today = me.trades.filter((t) => t.day === S.round.day).length, off = GB.offToday(me);
-    if (off) return drawer.open();
+    if (off) return GB.openLog ? GB.openLog() : drawer.open();
     w.innerHTML = `<div class="gb-qsbg"></div><div class="gb-qsin" role="dialog" aria-label="Quick add"><i class="gb-qsgrab"></i>
       <button class="gb-qsb g" data-q="log"><span class="ic">＋</span><span>Log a trade<small>${today ? today + " logged today" : "Win, loss or break-even. Posts to Discord."}</small></span></button>
       <button class="gb-qsb" data-q="rules"><span class="ic">✓</span><span>Check off today's rules<small>${me.rules.length ? `${me.today.done.length} of ${me.rules.length} done · ${p}%` : "Add your rules first"}</small></span></button></div>`;
