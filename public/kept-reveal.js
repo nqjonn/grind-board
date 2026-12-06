@@ -45,8 +45,8 @@
     return c;
   }
   // Background layer (slow part) is built once; text is drawn per frame on top.
-  function background(st, photo, over) {
-    const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), dark = st.ink === "dark";
+  function background(st, photo, over, S = 1) {
+    const c = document.createElement("canvas"); c.width = Math.round(W * S); c.height = Math.round(H * S); const x = c.getContext("2d"), dark = st.ink === "dark"; x.scale(S, S);
     x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); if (!over) { x.fillStyle = st.b; x.fillRect(0, 0, W, H); }
     if (!over && st.pho > 0 && photo) { x.globalAlpha = st.pho / 100; x.drawImage(blurred(photo, 1 + st.frost / 7), 0, 0, W, H); x.globalAlpha = 1; }
     const g = st.glow / 100;
@@ -60,25 +60,31 @@
     return c;
   }
   // Video background: the clip, softly blurred, under the same glass. The glass layer is cached per style.
-  const ov = { k: null, c: null }; let vbC = null, smC = null;
-  function videoBg(st, v) {
-    const k = JSON.stringify(st); if (ov.k !== k) { ov.k = k; ov.c = background(st, null, true); }
-    if (!vbC) { vbC = document.createElement("canvas"); vbC.width = W; vbC.height = H; smC = document.createElement("canvas"); }
-    const x = vbC.getContext("2d"); x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); x.fillStyle = st.b; x.fillRect(0, 0, W, H);
+  const VB = {};
+  function videoBg(st, v, S = 1) {
+    const C = (VB[S] ||= { k: null, ov: null, c: null, sm: document.createElement("canvas") }), k = JSON.stringify(st); if (C.k !== k) { C.k = k; C.ov = background(st, null, true, S); }
+    if (!C.c) { C.c = document.createElement("canvas"); C.c.width = Math.round(W * S); C.c.height = Math.round(H * S); }
+    const vbC = C.c, smC = C.sm, x = vbC.getContext("2d"); x.setTransform(S, 0, 0, S, 0, 0); x.clearRect(0, 0, W, H); x.save(); rr(x, 0, 0, W, H, RAD); x.clip(); x.fillStyle = st.b; x.fillRect(0, 0, W, H);
     if (v && v.videoWidth && st.pho > 0) {
       const d = 2 + st.frost / 9, sw = Math.max(16, Math.round(W / d)), sh = Math.max(10, Math.round(H / d)); if (smC.width !== sw) { smC.width = sw; smC.height = sh; }
       const z = smC.getContext("2d"); z.clearRect(0, 0, sw, sh); z.drawImage(v, ...cover(v.videoWidth, v.videoHeight, sw, sh, getFrame("v")));
       x.globalAlpha = st.pho / 100; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(smC, 0, 0, W, H); x.globalAlpha = 1;
       x.fillStyle = st.ink === "dark" ? "rgba(255,255,255,.28)" : "rgba(0,0,0,.3)"; x.fillRect(0, 0, W, H);
     }
-    x.restore(); x.drawImage(ov.c, 0, 0); return vbC;
+    x.restore(); x.drawImage(C.ov, 0, 0, W, H); return vbC;
   }
   // A 5-second video of the card: the number counts up over the moving background.
+  // Saved files are drawn big (3x) so they stay sharp when zoomed in.
+  const HI = 3;
+  function hiCard(o, S = HI, p = 1, s = 1) {
+    const c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
+    paint(c, o.vid ? videoBg(o.st, o.vid, S) : background(o.st, o.photo, false, S), o.st, o.d, o.avatar, p, s); return c;
+  }
   async function recordCard(st, d, avatar, v, onP) {
     const V = GB._vid; if (!V || !V.pickMime()) return null;
     // MP4 has no see-through corners, so the card floats on a soft, dark blur of the same clip.
     const OW = 2048, OH = 1440, CW = 1800, CH = Math.round((CW * H) / W), CX = (OW - CW) / 2, CY = (OH - CH) / 2;
-    const off = document.createElement("canvas"); off.width = W; off.height = H;
+    const off = document.createElement("canvas"); off.width = W * 2; off.height = H * 2;
     const sm = document.createElement("canvas"); sm.width = 48; sm.height = 34; const sz = sm.getContext("2d");
     try { v.currentTime = 0; v.play(); } catch (e) {}
     return V.record((x, t) => {
@@ -86,7 +92,7 @@
       x.fillStyle = st.b; x.fillRect(0, 0, OW, OH);
       if (v.videoWidth) { sz.drawImage(v, ...cover(v.videoWidth, v.videoHeight, sm.width, sm.height, getFrame("v"))); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sm, -40, -40, OW + 80, OH + 80); }
       x.fillStyle = "rgba(0,0,0,.42)"; x.fillRect(0, 0, OW, OH);
-      paint(off, videoBg(st, v), st, d, avatar, p, s);
+      paint(off, videoBg(st, v, 2), st, d, avatar, p, s);
       x.save(); x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 70; x.shadowOffsetY = 26; x.fillStyle = "#000"; rr(x, CX + 6, CY + 6, CW - 12, CH - 12, RAD * (CW / W)); x.fill(); x.restore();
       x.drawImage(off, CX, CY, CW, CH);
     }, OW, OH, onP, 16e6);
@@ -127,14 +133,14 @@
   }
   // One story as a PNG data URL, or (video on) a 5-second story video.
   async function saveStory(kind, o, onP) {
-    const V = GB._vid, card = document.createElement("canvas"); card.width = W; card.height = H;
-    const out = document.createElement("canvas"); out.width = SW; out.height = SH; const x = out.getContext("2d");
+    const V = GB._vid, card = document.createElement("canvas"); card.width = W * 2; card.height = H * 2;
+    const out = document.createElement("canvas"); out.width = SW * 2; out.height = SH * 2; const x = out.getContext("2d"); x.scale(2, 2);
     if (o.vid && V && V.pickMime()) {
       try { o.vid.currentTime = 0; o.vid.play(); } catch (e) {}
-      const blob = await V.record((y, t) => { const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9)); paint(card, videoBg(o.st, o.vid), o.st, o.d, o.avatar, p, s); storyDraw(y, kind, card, { ...o, media: o.vid }); }, SW, SH, onP, 14e6);
+      const blob = await V.record((y, t) => { const p = Math.min(1, t / 1.3), s = Math.max(0, Math.min(1, (t - 0.7) / 0.9)); paint(card, videoBg(o.st, o.vid, 2), o.st, o.d, o.avatar, p, s); storyDraw(y, kind, card, { ...o, media: o.vid }); }, SW, SH, onP, 20e6);
       return blob && V.saveBlob(blob, `kept-story-${kind}.${blob.type.includes("mp4") ? "mp4" : "webm"}`);
     }
-    paint(card, o.bg, o.st, o.d, o.avatar, 1, 1); storyDraw(x, kind, card, o);
+    storyDraw(x, kind, hiCard(o), o);
     return GB.saveImage(out.toDataURL("image/png"), `kept-story-${kind}.png`);
   }
   // Full-size look at a story before saving it. Switch styles, then save.
@@ -173,7 +179,7 @@
   // p: 0..1 how far the count-up is; s: 0..1 how far the stats have dropped in.
   function paint(cv, bg, st, d, avatar, p = 1, s = 1) {
     const x = cv.getContext("2d"), dark = st.ink === "dark", ink = dark ? "#0b0b0c" : "#ffffff", sub = dark ? "rgba(11,11,12,.55)" : "rgba(255,255,255,.66)";
-    x.clearRect(0, 0, W, H); x.drawImage(bg, 0, 0);
+    const k = cv.width / W; x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, W, H); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(bg, 0, 0, W, H);
     mark(x, 48, 48, ink, st.b); x.fillStyle = ink; x.font = "600 36px Poppins"; x.textBaseline = "middle"; x.fillText("Kept", 112, 80);
     { const kx = 112 + x.measureText("Kept").width + 20; x.fillStyle = sub; x.fillRect(kx, 62, 2, 36); x.font = "500 22px Poppins"; x.fillText("Day trading journal", kx + 20, 81); }
     x.font = "500 24px Poppins"; x.fillStyle = sub; x.textAlign = "right"; x.fillText(d.top, W - 56, 80); x.textAlign = "left"; x.textBaseline = "alphabetic";
@@ -324,7 +330,7 @@
       setTimeout(() => { if (!alive) return; ring.classList.add("out"); el.classList.add("card"); countUp(); }, 1250);
     }
 
-    const so = () => ({ st, d, rc, avatar, vid, bg: vid ? videoBg(st, vid) : bg, media: vid || (photo && st.pho > 0 ? photo : null) });
+    const so = () => ({ st, d, rc, avatar, vid, photo, bg: vid ? videoBg(st, vid) : bg, media: vid || (photo && st.pho > 0 ? photo : null) });
     const thumbs = () => { const r = el.querySelector(".kso"); if (r) storyThumbs(r, so()); };
     const redraw = () => { bg = vid ? videoBg(st, vid) : background(st, photo); paint(cv, bg, st, d, avatar, 1, 1); thumbs(); };
     setTimeout(() => alive && thumbs(), calm ? 0 : 1300);
@@ -337,7 +343,7 @@
       if (k === "done" || k === "back" && !(t.summary || t.range)) return close();
       if (k === "more" || (k === "back" && (t.summary || t.range))) { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
       if (k === "save" && vid && GB._vid.pickMime()) { const b = e.target.closest("button"); b.disabled = true; try { const blob = await recordCard(st, d, avatar, vid, (p) => (b.textContent = `Recording… ${Math.round(p * 100)}%`)); b.textContent = "Opening…"; if (blob) await GB._vid.saveBlob(blob, `kept-${(d.title || "pnl").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${blob.type.includes("mp4") ? "mp4" : "webm"}`); } catch (err) { GB.toast("Couldn't save the video. Try again.", true); } finally { b.disabled = false; b.textContent = "Save video"; } return; }
-      if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; paint(cv, bg, st, d, avatar, 1, 1); try { await GB.saveImage(cv.toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
+      if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; try { await GB.saveImage(hiCard(so()).toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });
   };
 })();
