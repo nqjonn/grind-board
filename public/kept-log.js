@@ -30,7 +30,7 @@
 .kl .go:disabled{opacity:.7}
 .kl .err{min-height:18px;margin:-6px 0 0;color:#ff6b79;font:600 13px Poppins,sans-serif;text-align:center}
 .kl .note{margin:0;color:#6b6b72;font:500 12px Poppins,sans-serif;text-align:center}
-.kl .rc{min-height:0;overflow-y:auto;padding:22px 22px 28px;display:grid;gap:16px;align-content:start;overscroll-behavior:contain}
+.kl .rc{min-height:0;overflow-y:auto;overflow-x:hidden;padding:22px 22px 28px;display:grid;gap:16px;align-content:start;overscroll-behavior:contain}
 .kl .ksec{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:16px;display:grid;gap:12px;opacity:0;transform:translateX(24px);animation:klIn .6s cubic-bezier(.2,1,.3,1) forwards}
 .kl .ksec h3{margin:0;display:flex;align-items:center;justify-content:space-between;font:700 16px Poppins,sans-serif}.kl .ksec h3 span{font:600 12px Poppins,sans-serif;color:#8b8b92}
 .kl .rs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -103,7 +103,7 @@
 <div class="lc"><div class="hd"><div><b>${off ? "Your card" : "Log a trade"}</b><small>${off ? "Markets are closed today. You can still style your card." : "Fill it in. Your card builds as you type."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
   <div class="kpv"><canvas width="${K.W}" height="${K.H}" aria-label="Your card, live preview"></canvas><i></i></div>
   ${off ? `<button class="go" data-k="save">Save card</button>` : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}
-  <p class="note">Posts to your ${off ? "" : "wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
+  <p class="note">${off ? "Your round so far. " : "Posts to your wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
 <div class="rc">
 ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
   <section class="ksec" ${delay(0)}><h3>Your trade</h3>
@@ -139,6 +139,7 @@ ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</sp
     const avatar = await K.load(me.avatar);
     let photo = await K.load(GB.keptBg() || me.cardBg || me.avatar), bg = K.background(st, photo), raf = 0, bgRaf = 0;
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+      if (off) return K.paint(cv, bg, st, K.details(me, { summary: true }), avatar, 1, 1);
       const one = parse(d.pnl, d.result), num = one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts);
       const det = K.details(me, { result: d.result, title: d.title || "Your trade", pnl: d.pnl, pnlNum: num, rr: d.rr || null, accounts: d.accounts });
       if (num == null) det.pnl = d.result === "be" ? "$0" : d.pnl || "+$0";
