@@ -544,22 +544,21 @@ async function buildChannels(guild, role) {
 export const keptName = (n) => n
   .replace(/🔥(\s*│\s*)GRIND\s*BOARD/i, "✅$1KEPT").replace(/GRIND\s*BOARD/i, "KEPT")
   .replace(/🔥(\s*│\s*)grind-board/i, "✅$1kept-board").replace(/grind-board/i, "kept-board")
-  .replace(/grind-(wins|losses|breakeven|be)/i, "kept-$1");
+  .replace(/grind-(wins|losses|breakeven|be)(?![a-z])/i, "kept-$1");
 async function renameToKept(g) {
-  const c = S.data().config;
-  if (c.keptRenamed) return;
-  const ids = [c.channelId, c.winsChannelId, c.lossesChannelId, c.breakevenChannelId].filter(Boolean);
-  const chans = [];
-  for (const id of ids) { const ch = await g.channels.fetch(id).catch(() => null); if (ch) { chans.push(ch); if (ch.parent) chans.push(ch.parent); } }
-  // the how-it-works channel and anything else under the bot's category
-  for (const cat of chans.filter((x) => x.type === ChannelType.GuildCategory)) for (const ch of cat.children?.cache?.values?.() || []) chans.push(ch);
-  let done = 0;
-  for (const ch of [...new Map(chans.map((x) => [x.id, x])).values()]) {
+  // Runs on every start and only touches channels whose names still say "grind" in the bot's own naming
+  // (GRIND BOARD, grind-board, grind-wins/losses/breakeven). Already-renamed channels are left alone.
+  const all = await g.channels.fetch().catch(() => g.channels.cache);
+  let done = 0, failed = 0;
+  for (const ch of all.values()) {
+    if (!ch || !ch.name) continue;
     const to = keptName(ch.name);
-    if (to !== ch.name) { try { await ch.setName(to, "Grind Board is now Kept"); done++; } catch (e) { console.error("rename", ch.name, e.message); } }
+    if (to === ch.name) continue;
+    try { await ch.setName(to, "Grind Board is now Kept"); done++; }
+    catch (e) { failed++; console.error(`rename failed in ${g.name}: "${ch.name}" ->`, e.message, "(the bot needs the Manage Channels permission on this channel)"); }
   }
-  c.keptRenamed = true; S.save();
-  if (done) console.log(`Renamed ${done} channel(s) to Kept in ${g.name}`);
+  const c = S.data().config; c.keptRenamed = !failed; S.save();
+  if (done || failed) console.log(`Kept rename in ${g.name}: ${done} renamed, ${failed} failed`);
 }
 
 // Owner-only: delete recent messages in the board, wins and losses channels.
