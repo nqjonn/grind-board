@@ -288,7 +288,12 @@ app.post("/api/proof/delete", async (req, res) => {
   for (const t of d.trades || []) if (t.img === p.file) t.img = null;
   S.save(); res.json({ ok: true });
 });
-// Edit a trade: change anything, then the old Discord post comes down and a fresh one goes up.
+// Your whole trade history, every round, so past trades can be edited too.
+app.get("/api/trades/mine", (req, res) => {
+  const u = auth(req, res); if (!u) return;
+  res.json({ trades: S.myTrades(u.id), today: S.today() });
+});
+// Edit a trade: change anything. Today's trade gets a fresh Discord post; past trades just update the board and stats.
 app.post("/api/trade/edit", async (req, res) => {
   const u = auth(req, res); if (!u) return;
   const t = (S.data().trades || []).find((x) => x.id === req.body.id && x.userId === u.id);
@@ -312,12 +317,14 @@ app.post("/api/trade/edit", async (req, res) => {
       t.img = file;
     }
   } else if (b.removeImage) t.img = null;
-  // Keep today's check-in in step when it's today's trade.
-  const c = S.getCheckin(u.id);
-  if (t.date === S.today() && c) Object.assign(c, { result: t.result, pnl: t.pnl, note: t.title });
+  // Keep that day's check-in in step when this was the day's last trade.
+  const c = S.getCheckin(u.id, t.date), last = (S.data().trades || []).filter((x) => x.userId === u.id && x.date === t.date).sort((x, y) => x.at - y.at).at(-1);
+  if (c && last === t) Object.assign(c, { result: t.result, pnl: t.pnl, note: t.title });
+  const repost = t.date === S.today();
   S.refeed(`t:${t.id}`, `${t.result === "win" ? "🟢 WIN" : t.result === "loss" ? "🔴 L" : "⚪ BE"} · ${t.title}${t.pnl ? " " + t.pnl : ""}`);
   S.save();
-  res.json({ ok: true, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
+  res.json({ ok: true, reposted: repost, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
+  if (!repost) return;
   (async () => {
     await unpostTrade(t);
     const buf = t.img && fs.existsSync(path.join(S.UPLOADS, t.img)) ? fs.readFileSync(path.join(S.UPLOADS, t.img)) : null;

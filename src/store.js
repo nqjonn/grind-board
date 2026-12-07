@@ -401,6 +401,12 @@ export function badges(uid, at = allTime(uid)) {
 }
 
 // The screenshot logged with a trade (older trades: the proof photo posted within a minute of it).
+// Every trade one person ever logged, newest first (for the trade history screen).
+export function myTrades(uid) {
+  const ds = roundDates();
+  return (D().trades || []).filter((t) => t.userId === uid).sort((a, b) => b.at - a.at)
+    .map((t) => ({ id: t.id, date: t.date, day: ds.indexOf(t.date) + 1 || null, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null }));
+}
 function tradeImg(t) {
   if (t.img) return "uploads/" + t.img;
   const p = D().proofs.find((p) => p.userId === t.userId && Math.abs(p.at - t.at) < 60000);
