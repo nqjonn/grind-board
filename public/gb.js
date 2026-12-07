@@ -166,7 +166,7 @@
     if (q.get("welcome")) { setTimeout(() => { GB.toast("You're logged in. Your profile saves automatically."); drawer.open(); }, 600); history.replaceState(null, "", location.pathname + GB.q()); }
     if (q.get("login")) { setTimeout(() => GB.toast(q.get("login") === "notmember" ? "You need to be in the Discord server to log in." : "Login didn't work. Try again.", true), 600); history.replaceState(null, "", location.pathname + GB.q()); }
     load();
-    setInterval(() => { if (!GB.demo && !document.hidden && !drawer.isOpen()) load(); }, 30000);
+    setInterval(() => { if (!GB.demo && !document.hidden && !drawer.isOpen() && !GB.rulesPending() && !document.querySelector(".kl,.kr")) load(); }, 30000);
   };
 
   // ---------- status + toast + confetti ----------
@@ -230,11 +230,22 @@
     const me = GB.me(); if (!me) return drawer.open();
     if (GB.offToday(me)) return GB.toast(GB.offToday(me) === "Skip day" ? "You're taking today off. Undo your skip day to check in." : `Day off today (${GB.offToday(me)}). Check-ins open on the next trading day.`, true);
     const was = GB.pct(me), d = new Set(me.today.done); d.has(k) ? d.delete(k) : d.add(k);
-    me.today.done = [...d].sort((a, b) => a - b); render(S); drawer.refresh();
+    me.today.done = [...d].sort((a, b) => a - b);
+    // Redraw once per frame, not once per tap, so fast taps don't lag.
+    if (!ruleRaf) ruleRaf = requestAnimationFrame(() => { ruleRaf = 0; render(S); if (drawer.isOpen()) drawer.refresh(); });
     if (GB.pct(me) === 100 && was < 100) { GB.confetti(); GB.toast("Perfect day. Every rule followed 🔥"); }
     if (GB.demo) return saving(0);
-    saving(1); try { await api("checkin", { done: me.today.done }); saving(0); } catch (e) { saving(2); GB.toast(e.message, true); }
+    // Save once you stop tapping, always the latest list, one request at a time (no out-of-order unchecks).
+    saving(1); clearTimeout(ruleT); ruleT = setTimeout(flushRules, 400);
   };
+  let ruleRaf = 0, ruleT = 0, ruleBusy = false, ruleAgain = false;
+  GB.rulesPending = () => ruleBusy || !!ruleT;
+  async function flushRules() {
+    ruleT = 0; if (ruleBusy) { ruleAgain = true; return; }
+    ruleBusy = true; const me = GB.me();
+    try { await api("checkin", { done: me.today.done }); saving(0); } catch (e) { saving(2); GB.toast(e.message, true); }
+    ruleBusy = false; if (ruleAgain) { ruleAgain = false; flushRules(); }
+  }
   function saveRules(me) {
     render(S); clearTimeout(saveT); saving(1);
     saveT = setTimeout(async () => { if (GB.demo) return saving(0); try { const r = await api("rules", { rules: me.rules }); me.today.done = r.done; saving(0); render(S); } catch (e) { saving(2); GB.toast(e.message, true); } }, 500);

@@ -230,15 +230,16 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     shot.ondragover = (e) => { e.preventDefault(); shot.classList.add("hov"); }; shot.ondragleave = () => shot.classList.remove("hov"); shot.ondrop = (e) => { e.preventDefault(); shot.classList.remove("hov"); takeFile(e.dataTransfer.files[0]); };
 
     // ---- today's rules (same check-in as the board; saves on every tap) ----
-    const rl = el.querySelector("#klRl");
+    const rl = el.querySelector("#klRl"), me0 = me;
     const drawRules = () => {
+      const me = GB.me() || me0;
       const n = me.rules.length, done = me.today.done.length, p = n ? Math.round((done / n) * 100) : 0;
       el.querySelector("#klRp").textContent = n ? `${done} of ${n} · ${p}%` : "";
       el.querySelector("#klRb").style.width = p + "%";
       rl.innerHTML = n ? me.rules.map((r, k) => `<button class="${me.today.done.includes(k) ? "y" : ""}" data-k="${k}" aria-pressed="${me.today.done.includes(k)}"><i>✓</i>${esc(r)}</button>`).join("") : `<p class="note" style="text-align:left">No rules yet. Add them in your profile.</p>`;
     };
     drawRules();
-    rl.onclick = (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; GB.toggleRule(+b.dataset.k); drawRules(); draw(); };
+    rl.onclick = (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; GB.toggleRule(+b.dataset.k); drawRules(); };
 
     // ---- lock it in ----
     const go = el.querySelector("[data-k=go]"), err = el.querySelector("#klE");
