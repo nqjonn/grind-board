@@ -265,13 +265,14 @@
     return t;
   };
   // Edit a trade you logged. Saving takes the old Discord post down and sends a fresh one.
-  GB.editTrade = (id) => {
-    const me = GB.me(), t = me && me.trades.find((x) => String(x.id) === String(id)); if (!t) return;
+  GB.editTrade = (id, given, after) => {
+    const me = GB.me(), inRound = me && me.trades.find((x) => String(x.id) === String(id)), t = inRound || given; if (!me || !t) return;
+    const past = !!(t.date ? t.date !== (GB._today || t.date) : t.day !== S.round.day);
     const d = { result: t.result, title: t.title || "", pnl: t.pnl || "", rr: t.rr || "", side: t.side, grade: t.grade, mood: t.mood, accounts: t.accounts || 1 };
     let img = null, removeImg = false;
     const shot = () => (img || (!removeImg && t.img));
     const draw = () => {
-      modal(`<h3 class="gb-h">Edit trade</h3><p class="gb-mut gb-sm">Saving replaces the post in Discord with the updated one.</p>
+      modal(`<h3 class="gb-h">Edit trade</h3><p class="gb-mut gb-sm">${past ? `${t.date ? esc(new Date(t.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })) + ". " : ""}Updates your board and stats. The Discord post from that day stays as it was.` : "Saving replaces the post in Discord with the updated one."}</p>
         <div class="gb-edt">
         <input class="gb-in" id="etTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title)}">
         <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-e="res" data-v="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
@@ -282,7 +283,7 @@
         <div class="gb-gm"><span class="gb-mut gb-sm">How did you feel?</span><div class="gb-mood" role="group" aria-label="Mood">${Object.entries(GB.MOODS).map(([k, [e, l]]) => `<button class="${d.mood === k ? "on" : ""}" data-e="mood" data-v="${k}" aria-pressed="${d.mood === k}"><span>${e}</span>${l}</button>`).join("")}</div></div>
         <label class="gb-attach"><input type="file" accept="image/*" id="etImg" hidden>${shot() ? `<img src="${esc(shot())}" alt="Trade screenshot"><span>Change screenshot</span><button type="button" id="etClr" aria-label="Remove screenshot">✕</button>` : `<span>📎 Add a screenshot <span class="gb-mut">(optional)</span></span>`}</label>
         <p class="gb-err" id="etErr"></p>
-        <button class="gb-btn gb-wide" id="etSave">Save and repost</button></div>`);
+        <button class="gb-btn gb-wide" id="etSave">${past ? "Save changes" : "Save and repost"}</button></div>`);
       const box = document.querySelector(".gb-edt");
       const keep = () => { d.title = box.querySelector("#etTitle").value; d.pnl = box.querySelector("#etPnl").value; d.rr = box.querySelector("#etRr").value; };
       box.querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { keep(); const k = b.dataset.e, v = b.dataset.v;
@@ -304,9 +305,40 @@
           }
           me.record = { w: me.trades.filter((x) => x.result === "win").length, l: me.trades.filter((x) => x.result === "loss").length, be: me.trades.filter((x) => x.result === "be").length };
           if (t.day === S.round.day) Object.assign(me.today, { result: t.result, title: t.title, pnl: t.pnl });
-          closeModal(); render(S); drawer.refresh(); GB.toast("Trade updated. Reposted in Discord.");
-        } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = "Save and repost"; }
+          closeModal(); render(S); drawer.refresh(); GB.toast(past ? "Trade updated." : "Trade updated. Reposted in Discord."); if (after) after(t);
+        } catch (e) { err.textContent = e.message; b.disabled = false; b.textContent = past ? "Save changes" : "Save and repost"; }
       };
+    };
+    draw();
+  };
+  // Every trade you've ever logged, any round. Edit, delete or make a card from any of them.
+  GB.tradeHistory = async () => {
+    const me = GB.me(); if (!me) return drawer.open();
+    modal(`<h3 class="gb-h">All my trades</h3><p class="gb-mut gb-sm">Loading…</p>`);
+    let list = [];
+    try {
+      if (GB.demo) list = [...me.trades].sort((a, b) => b.at - a.at).map((t) => ({ ...t, date: t.date || new Date(t.at).toISOString().slice(0, 10) }));
+      else { const r = await fetch("api/trades/mine", { cache: "no-store", credentials: "same-origin", headers: hdr() }); if (!r.ok) throw new Error("Couldn't load your trades."); const j = await r.json(); GB._today = j.today; list = j.trades.map((t) => ({ ...t, img: t.img ? "uploads/" + t.img : null })); }
+    } catch (e) { return modal(`<h3 class="gb-h">All my trades</h3><p class="gb-err">${esc(e.message)}</p>`); }
+    let q = "", show = 40, sure = null;
+    const nice = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric" });
+    const draw = () => {
+      const f = list.filter((t) => !q || (t.title + " " + (t.pnl || "")).toLowerCase().includes(q)), shown = f.slice(0, show), by = {};
+      shown.forEach((t) => (by[t.date] ||= []).push(t));
+      modal(`<h3 class="gb-h">All my trades</h3><p class="gb-mut gb-sm">${list.length} trade${list.length === 1 ? "" : "s"} logged. Tap ✏️ to fix any of them, even old ones.</p>
+        <input class="gb-in" id="thQ" placeholder="Search, like NQ or ES" value="${esc(q)}" style="margin:10px 0">
+        <div class="gb-th">${Object.entries(by).map(([d, ts]) => `<h4 class="gb-thd">${esc(nice(d))}</h4><div class="gb-trades">${ts.map((t) => `<div class="gb-tr ${t.result}"><span>${t.result === "win" ? "🟢" : t.result === "loss" ? "🔴" : "⚪"} ${esc(t.title)}${GB.gradeTag(t)}</span><b>${t.pnlNum != null ? GB.money(t.pnlNum) : esc(t.pnl || "")}</b>${sure === t.id ? `<button data-th="del2" data-id="${esc(t.id)}" class="gb-thdel">Delete?</button>` : `<button data-th="ed" data-id="${esc(t.id)}" aria-label="Edit trade" title="Edit">✏️</button><button data-th="del" data-id="${esc(t.id)}" aria-label="Delete trade" title="Delete">🗑</button>`}</div>`).join("")}</div>`).join("") || `<p class="gb-mut">${q ? "No trades match that." : "No trades yet."}</p>`}</div>
+        ${f.length > show ? `<button class="gb-btn gb-wide" data-th="more" style="margin-top:12px">Show older trades</button>` : ""}`);
+      const qi = document.getElementById("thQ"); qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(); const n = document.getElementById("thQ"); n.focus(); n.setSelectionRange(pos, pos); };
+      document.querySelectorAll("[data-th]").forEach((b) => (b.onclick = async () => {
+        const k = b.dataset.th, t = list.find((x) => String(x.id) === b.dataset.id);
+        if (k === "more") { show += 40; return draw(); }
+        if (k === "ed") return GB.editTrade(t.id, t, (nt) => { Object.assign(t, nt, { date: t.date }); GB.tradeHistory(); });
+        if (k === "del") { sure = t.id; return draw(); }
+        if (k === "del2") { b.disabled = true; b.textContent = "Deleting…";
+          try { if (me.trades.some((x) => x.id === t.id)) await GB.deleteTrade(t.id); else if (!GB.demo) await api("trade/delete", { id: t.id }); list = list.filter((x) => x !== t); sure = null; draw(); GB.toast("Trade deleted."); }
+          catch (e) { GB.toast(e.message, true); sure = null; draw(); } }
+      }));
     };
     draw();
   };
@@ -570,9 +602,10 @@
         <div><h3 class="gb-h">${esc(me.name)}${GB.flame(me)}</h3><span class="gb-mut gb-sm">Tap your photo to change it</span>${GB.badgeRow(me, true)}</div></div>
       <div class="gb-seg gb-merange" role="group" aria-label="Range">${[["round", "30 days"], ["year", "This year"], ["all", "All time"]].map(([k, l]) => `<button class="gb-sg ${R === k ? "on win" : ""}" data-r="${k}" aria-pressed="${R === k}">${l}</button>`).join("")}</div>
       <div class="gb-mepnl ${d.pnl < 0 ? "neg" : ""}"><span>P&L · ${esc(d.sub)}</span><b>${GB.money(d.pnl)}</b></div>
-      <div class="gb-megrid">${tile("W–L", `${d.w}–${d.l}`, `${d.rate}% win rate${d.be ? ` · ${d.be} BE` : ""}`)}${tile("Perfect days", d.perfect, `${d.rules}% avg rules`)}${tile("Trades", d.w + d.l + d.be)}${d.streak != null ? tile("Best streak", `${d.streak} 🔥`, "days in a row") : tile("Streak now", `${GB.streak(me)} 🔥`, "days in a row")}</div>
+      <button class="gb-btn gb-wide" data-mehist style="margin:6px 0 10px">🗂 All my trades · edit any of them</button><div class="gb-megrid">${tile("W–L", `${d.w}–${d.l}`, `${d.rate}% win rate${d.be ? ` · ${d.be} BE` : ""}`)}${tile("Perfect days", d.perfect, `${d.rules}% avg rules`)}${tile("Trades", d.w + d.l + d.be)}${d.streak != null ? tile("Best streak", `${d.streak} 🔥`, "days in a row") : tile("Streak now", `${GB.streak(me)} 🔥`, "days in a row")}</div>
       <div class="gb-meact"><button class="gb-btn gb-ghost" id="gbMeCard">📸 P&L card</button><button class="gb-btn gb-ghost" id="gbMeSet">⚙️ Settings</button></div></div>`);
     document.querySelectorAll(".gb-merange [data-r]").forEach((b) => (b.onclick = () => GB.showMe(b.dataset.r)));
+    document.querySelector("[data-mehist]").onclick = () => GB.tradeHistory();
     document.getElementById("gbMeCard").onclick = () => { if (GB.keptRound) { closeModal(); return GB.keptRound(me); } GB.showPnlCard(me); };
     document.getElementById("gbMeSet").onclick = () => { closeModal(); drawer.open(); };
     document.getElementById("gbMeAv").onchange = async (e) => {

@@ -9,7 +9,7 @@
 @font-face{font-family:Anton;src:url(fonts/Anton-Regular.ttf) format("truetype");font-weight:400;font-display:swap}
 @font-face{font-family:Poppins;src:url(fonts/poppins-medium.woff) format("woff");font-weight:400 500;font-display:swap}
 @font-face{font-family:Poppins;src:url(fonts/poppins-bold.woff) format("woff");font-weight:600 800;font-display:swap}
-</style>
+.gb-th{max-height:min(60vh,560px);overflow:auto;display:grid;gap:4px;padding-right:4px}.gb-thd{margin:12px 0 6px;font:600 12px Poppins,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#a1a1aa}.gb-thd:first-child{margin-top:0}.gb-thdel{background:#ef4444!important;color:#fff!important;border-radius:999px!important;padding:0 12px!important;font:600 12px Poppins,sans-serif;min-height:32px}.fin-hist{margin-top:8px}</style>
 <link rel="preload" href="fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="gb.css?v=30">
@@ -282,7 +282,7 @@ body{padding-bottom:110px}
 </nav>
 <footer class="mut sm" style="padding:24px 0 44px;text-align:center">Kept · <span id="srvName">NqJonn's Community</span> · <span id="demo"></span></footer>
 
-<script src="gb.js?v=28"></script>
+<script src="gb.js?v=29"></script>
 <script src="gb-cards.js?v=25"></script>
 <script src="kept-reveal.js?v=14"></script>
 <script src="kept-log.js?v=10"></script>
@@ -354,7 +354,7 @@ function drawFin(){const el=$("fin"),me=GB.me();
  if(!me){el.innerHTML=`<div class="t fin-c"><div class="fin-h"><div><h2>Finish your board</h2><span class="mut sm">Your rules and your trade, every day.</span></div></div><button class="fin-go" id="finIn">Log in with Discord</button></div>`;$("finIn").onclick=GB.openProfile;return}
  const p=GB.pct(me),n=me.rules.length,d=me.today.done.length,tt=me.trades.filter(t=>t.day===S.round.day),s1=n&&p===100,s2=tt.length>0,steps=(s1?1:0)+(s2?1:0),all=steps===2;
  const rules=n?me.rules.map((r,k)=>`<button class="fin-r ${me.today.done.includes(k)?"y":""}" data-k="${k}"><i>✓</i>${E(r)}</button>`).join(""):`<button class="fin-add" data-f="rules">+ Add your rules</button>`;
- const trades=tt.length?`<div class="fin-tl">${tt.map(t=>`<div class="fin-t ${t.result}"><span>${t.result==="win"?"🟢":t.result==="loss"?"🔴":"⚪"} ${E(t.title)}${GB.gradeTag(t)}</span><span class="fin-tr"><b>${t.pnlNum!=null?GB.money(t.pnlNum):E(t.pnl||"")}</b><button class="fin-ed" data-ed="${E(t.id)}" aria-label="Edit trade" title="Edit">✏️</button></span></div>`).join("")}</div><button class="fin-more" data-f="log">+ Log another trade</button>`:`<button class="fin-go" data-f="log"><span>＋</span> Log today's trade</button>`;
+ const trades=tt.length?`<div class="fin-tl">${tt.map(t=>`<div class="fin-t ${t.result}"><span>${t.result==="win"?"🟢":t.result==="loss"?"🔴":"⚪"} ${E(t.title)}${GB.gradeTag(t)}</span><span class="fin-tr"><b>${t.pnlNum!=null?GB.money(t.pnlNum):E(t.pnl||"")}</b><button class="fin-ed" data-ed="${E(t.id)}" aria-label="Edit trade" title="Edit">✏️</button></span></div>`).join("")}</div><button class="fin-more" data-f="log">+ Log another trade</button><button class="fin-more fin-hist" data-hist>🗂 All my trades</button>`:`<button class="fin-go" data-f="log"><span>＋</span> Log today's trade</button><button class="fin-more fin-hist" data-hist>🗂 All my trades</button>`;
  el.innerHTML=`<div class="t fin-c ${all?"done":""}">
   <div class="fin-h"><div><h2>${all?"Board finished ✓":"Finish your board"}</h2><span class="mut sm">${all?"Rules hit and trade logged. See you tomorrow.":"Check off your rules and log your trade for today."}</span></div><span class="fin-st"><i class="${s1?"on":""}"></i><i class="${s2?"on":""}"></i>${steps} of 2</span></div>
   <div class="fin-g">
@@ -362,7 +362,7 @@ function drawFin(){const el=$("fin"),me=GB.me();
    <div class="fin-box ${s2?"ok":""}"><div class="fin-bh"><span><em>2</em>Your trade</span><b>${tt.length?tt.length+" logged":""}</b></div>${trades}</div>
   </div></div>`;
  el.querySelectorAll(".fin-r").forEach(b=>b.onclick=()=>GB.toggleRule(+b.dataset.k));
- el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>GB.openProfile(b.dataset.f));el.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>GB.editTrade(b.dataset.ed))}
+ el.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>GB.openProfile(b.dataset.f));el.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>GB.editTrade(b.dataset.ed));el.querySelectorAll("[data-hist]").forEach(b=>b.onclick=()=>GB.tradeHistory())}
 function drawStats(){const me=GB.me(),R=S.round;
  if(!me){$("statsSub").textContent="Log in to see your numbers";$("statsBody").innerHTML=`<div class="t lgin"><span class="mut">Log in with Discord to see your stats for this round and all time.</span><button class="ab" id="stLog">Log in</button></div>`;$("stLog").onclick=GB.openProfile;return}
  const x=AT(me),since=me.allTime?.since;
