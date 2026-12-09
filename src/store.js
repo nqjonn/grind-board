@@ -223,7 +223,8 @@ export function lastOnDay() {
   for (let i = r.length - 1; i >= 0; i--) { const d = addDays(r.start, i); if (!serverOff(d)) return d; }
   return addDays(r.start, r.length - 1);
 }
-// Thrown when someone tries to check in or log a trade on a day off.
+export const SESSIONS = ["asia", "london", "ny"];
+// Thrown when someone tries to check in on a day off. (Trades are allowed any day.)
 export function assertOn(uid) { const why = offFor(uid, today()); if (why) { const e = new Error(why === "Skip day" ? "You're taking today off. Undo your skip day to check in." : `Day off today (${why}). Check-ins and trades open on the next trading day.`); e.off = true; throw e; } }
 
 // ---------- users ----------
@@ -405,7 +406,7 @@ export function badges(uid, at = allTime(uid)) {
 export function myTrades(uid) {
   const ds = roundDates();
   return (D().trades || []).filter((t) => t.userId === uid).sort((a, b) => b.at - a.at)
-    .map((t) => ({ id: t.id, date: t.date, day: ds.indexOf(t.date) + 1 || null, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null }));
+    .map((t) => ({ id: t.id, date: t.date, day: ds.indexOf(t.date) + 1 || null, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null, session: t.session || null }));
 }
 function tradeImg(t) {
   if (t.img) return "uploads/" + t.img;
@@ -442,7 +443,7 @@ export function state(key) {
       badges: badges(u.id),
       accounts: u.accounts || 1,
       pnlShow: u.pnlShow === "one" ? "one" : "total",
-      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null, posted: Boolean(t.msgId) })),
+      trades: roundTrades(u.id).map((t) => ({ id: t.id, day: roundDates().indexOf(t.date) + 1, result: t.result, title: t.title, pnl: t.pnl, pnlNum: eff(t), pnlOne: t.pnlNum, accounts: accts(t), at: t.at, img: tradeImg(t), grade: t.grade || null, mood: t.mood || null, rr: t.rr || null, side: t.side || null, session: t.session || null, posted: Boolean(t.msgId) })),
     })),
     proofs: D().proofs.slice(-300).map(proofOut),
     feed: D().feed.slice(0, 20),

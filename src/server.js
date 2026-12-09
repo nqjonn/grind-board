@@ -237,9 +237,13 @@ app.post("/api/trade", async (req, res) => {
   const { result, title, pnl } = req.body;
   if (!["win", "loss", "be"].includes(result)) return res.status(400).json({ error: "Pick Win, Loss or Break-even." });
   if (!String(title || "").trim()) return res.status(400).json({ error: "Add a short title, like NQ long." });
-  try { S.assertOn(u.id); } catch (e) { return res.status(409).json({ error: e.message, off: true }); }
-  S.setResult(u.id, result, String(pnl || ""), String(title).trim());
+  // Trades can be logged any day. On a day off (weekend, holiday, skip day) the trade counts toward P&L
+  // but no check-in is made, so that day never counts against rules or streaks.
+  const off = S.offFor(u.id, S.today());
+  if (off) S.addTrade(u.id, result, String(title).trim(), String(pnl || ""));
+  else S.setResult(u.id, result, String(pnl || ""), String(title).trim());
   const t = S.data().trades.at(-1);
+  if (S.SESSIONS.includes(req.body.session)) t.session = req.body.session;
   if ("ABCDF".includes(req.body.grade) && req.body.grade) t.grade = req.body.grade;
   if (["calm", "neutral", "nervous", "tilted"].includes(req.body.mood)) t.mood = req.body.mood;
   if (["long", "short"].includes(req.body.side)) t.side = req.body.side;
@@ -254,7 +258,7 @@ app.post("/api/trade", async (req, res) => {
     if (file) { proof = S.addProof(u.id, file, t.title + (t.pnl ? " " + t.pnl : "")); t.img = file; S.save(); }
   }
   res.json({ ok: true, trade: { ...t, pnlNum: S.eff(t), pnlOne: t.pnlNum, accounts: S.accts(t) }, proof: proof ? S.proofOut(proof) : null });
-  postResult(u.id, result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, trade: t, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
+  postResult(u.id, result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, session: t.session, trade: t, file, buf: file ? fs.readFileSync(path.join(S.UPLOADS, file)) : null }).catch(console.error);
 });
 app.post("/api/settings", (req, res) => {
   const u = auth(req, res); if (!u) return;
@@ -305,6 +309,7 @@ app.post("/api/trade/edit", async (req, res) => {
   t.grade = "ABCDF".includes(b.grade) && b.grade ? b.grade : null;
   t.mood = ["calm", "neutral", "nervous", "tilted"].includes(b.mood) ? b.mood : null;
   t.side = ["long", "short"].includes(b.side) ? b.side : null;
+  t.session = S.SESSIONS.includes(b.session) ? b.session : null;
   t.rr = String(b.rr || "").trim().slice(0, 12) || null;
   t.accounts = S.accts({ accounts: b.accounts });
   let proof = null;
@@ -328,7 +333,7 @@ app.post("/api/trade/edit", async (req, res) => {
   (async () => {
     await unpostTrade(t);
     const buf = t.img && fs.existsSync(path.join(S.UPLOADS, t.img)) ? fs.readFileSync(path.join(S.UPLOADS, t.img)) : null;
-    await postResult(u.id, t.result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, trade: t, file: buf ? t.img : null, buf });
+    await postResult(u.id, t.result, { title: t.title, pnl: t.pnl, grade: t.grade, mood: t.mood, rr: t.rr, side: t.side, session: t.session, trade: t, file: buf ? t.img : null, buf });
   })().catch(console.error);
 });
 

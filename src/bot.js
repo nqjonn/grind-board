@@ -58,7 +58,7 @@ function pnlLine(pnl, result, trade) {
 }
 // Post a win or loss to the right channel.
 const MOODS = { calm: "😎 Calm", neutral: "😐 Neutral", nervous: "😬 Nervous", tilted: "😤 Tilted" };
-export async function postResult(uid, result, { title, pnl, grade, mood, rr, side, trade, file, buf } = {}) {
+export async function postResult(uid, result, { title, pnl, grade, mood, rr, side, session, trade, file, buf } = {}) {
   const u = S.data().users[uid];
   const R = RES[result];
   if (!R?.ch) return;
@@ -74,8 +74,8 @@ export async function postResult(uid, result, { title, pnl, grade, mood, rr, sid
     .setDescription(
       (pnlLine(pnl, result, trade) ? `## ${pnlLine(pnl, result, trade)}\n` : "") +
       `<@${uid}> ${result === "win" ? pick(WIN_LINES) : result === "loss" ? pick(LOSS_LINES) : pick(BE_LINES)}` +
-      (side || rr || grade || mood ? "\n" + [side ? (side === "long" ? "📈 Long" : "📉 Short") : "", rr ? `R:R **${rr}**` : "", grade ? `Grade **${grade}**` : "", mood ? MOODS[mood] : ""].filter(Boolean).join(" · ") : "") +
-      `\n\n${(c?.total || u.rules.length) ? `Rules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  ` : ""}🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
+      (side || session || rr || grade || mood ? "\n" + [session ? { asia: "🌏 Asia", london: "💂 London", ny: "🗽 New York" }[session] : "", side ? (side === "long" ? "📈 Long" : "📉 Short") : "", rr ? `R:R **${rr}**` : "", grade ? `Grade **${grade}**` : "", mood ? MOODS[mood] : ""].filter(Boolean).join(" · ") : "") +
+      `\n\n${S.offFor(uid, S.today()) ? `🌴 ${S.offFor(uid, S.today())} trade, doesn't count against rules  ·  ` : (c?.total || u.rules.length) ? `Rules: **${c?.done.length || 0}/${c?.total || u.rules.length}** · ${pct}%  ·  ` : ""}🔥 ${S.streak(uid)}-day streak  ·  Round record **${rec.w}W–${rec.l}L**`);
   const msg = { embeds: [e], allowedMentions: { users: [] } };
   if (file && buf) { e.setImage(`attachment://${file}`); msg.files = [new AttachmentBuilder(buf, { name: file })]; }
   if (DASH) msg.components = [row(dashRow())];
