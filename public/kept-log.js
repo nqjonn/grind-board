@@ -45,7 +45,7 @@
 .kl input.in:focus{border-color:rgb(var(--rc))}
 .kl input.big{font:700 22px Poppins,sans-serif;letter-spacing:-.02em}
 .kl .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
-.kl .kseg{display:flex;gap:8px}.kl .krg button{font-size:13px;padding:0 6px}.kl .kseg button{flex:1;min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#d4d4d8;font:600 14px Poppins,sans-serif;cursor:pointer;transition:all .2s}
+.kl .kseg{display:flex;gap:8px}.kl .kss button{font-size:13px;padding:0 4px}.kl .krg button{font-size:13px;padding:0 6px}.kl .krs{margin-top:8px}.kl .krs button{font-size:12px;padding:0 4px}.kl .kseg button{flex:1;min-height:44px;border-radius:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#d4d4d8;font:600 14px Poppins,sans-serif;cursor:pointer;transition:all .2s}
 .kl .kseg button.on{background:#fff;color:#000;border-color:#fff}
 .kl .acc{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:0 6px 0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);font:600 14px Poppins,sans-serif}
 .kl .acc small{display:block;font:500 11px Poppins,sans-serif;color:#8b8b92}
@@ -96,33 +96,34 @@
     const me = GB.me(); if (!me) return GB.openProfile();
     if (!styled) { const s = document.createElement("style"); s.textContent = css; document.head.append(s); styled = true; }
     document.querySelector(".kl")?.remove();
-    const d = { result: "win", title: "", pnl: "", rr: "", side: null, accounts: me.accounts || 1, grade: null, mood: null, img: null };
+    const d = { result: "win", title: "", pnl: "", rr: "", side: null, session: (() => { try { return localStorage.getItem("kept_session") || null; } catch (e) { return null; } })(), accounts: me.accounts || 1, grade: null, mood: null, img: null };
     try { Object.assign(d, JSON.parse(sessionStorage.getItem("kept_log_draft") || "{}"), { img: null }); } catch (e) {}
     const saveDraft = () => { try { const { img, ...rest } = d; sessionStorage.setItem("kept_log_draft", JSON.stringify(rest)); } catch (e) {} };
     let st = { ...K.getStyle() }; st.c = [...st.c];
     const off = GB.offToday && GB.offToday(me), card = !!opts.card;
-    const cs = { range: opts.range || "round", accounts: opts.accounts || null };
+    const cs = { range: opts.range || "round", accounts: opts.accounts || null, session: opts.session || null };
     const delay = (i) => `style="animation-delay:${0.35 + i * 0.09}s"`;
     const el = document.createElement("div"); el.className = card ? "kl" : "kl tr"; el.dataset.r = d.result; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Log a trade");
     const prev = (p) => p.pho ? `background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${esc(GB.keptBg() || me.cardBg || me.avatar || "")}) 50% 55%/cover,#333;color:#fff` : `background:radial-gradient(circle at 15% 10%,${p.c[0]},transparent 62%),radial-gradient(circle at 90% 100%,${p.c[1]},transparent 62%),radial-gradient(circle at 70% 0,${p.c[2]},transparent 55%),${p.b};color:${p.ink === "dark" ? "#0b0b0c" : "#fff"}`;
     el.innerHTML = `<div class="bk"></div><div class="dl">
-<div class="lc"><div class="hd"><div><button class="bkb" data-k="back">← Back</button><b>${card ? "Your card" : "Log a trade"}</b><small>${card ? "Pick what it shows, then make it yours." : off ? "Markets are closed today." : "Fill it in, check your rules, lock it in."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
+<div class="lc"><div class="hd"><div><button class="bkb" data-k="back">← Back</button><b>${card ? "Your card" : "Log a trade"}</b><small>${card ? "Pick what it shows, then make it yours." : off ? `${off === "Skip day" ? "Skip day" : esc(off)}. Logging is optional and nothing counts against you.` : "Fill it in, check your rules, lock it in."}</small></div><button class="x" data-k="close" aria-label="Close">✕</button></div>
   <div class="kpv"><canvas width="${K.W}" height="${K.H}" aria-label="Your card, live preview"></canvas><i></i></div>
-  ${card ? `<button class="go" data-k="save">Save card</button>` : `${off ? "" : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button>`}<button class="go2" data-k="tocard">💵 P&amp;L card</button>`}
+  ${card ? `<button class="go" data-k="save">Save card</button>` : `<p class="err" id="klE"></p><button class="go" data-k="go">Lock it in</button><button class="go2" data-k="tocard">💵 P&amp;L card</button>`}
   <p class="note">${card ? "Shows on your story or IG post. " : "Posts to your wins, losses or break-even channel. "}Card style is saved for next time.</p></div>
 <div class="rc">
-${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" role="group" aria-label="What the card shows">${Object.entries(K.RANGES).map(([k, l]) => `<button data-rg="${k}" class="${cs.range === k ? "on" : ""}" aria-pressed="${cs.range === k}">${l}</button>`).join("")}</div><div class="acc"><span>Accounts<small>Shows on the card. Your P&amp;L is multiplied by it.</small></span><span class="kst" id="klCA"><button data-a="-" aria-label="Fewer accounts">−</button><b id="klCAn">1</b><button data-a="+" aria-label="More accounts">+</button></span></div></section>` + (``) + `<div hidden>${""}</div>`.slice(0,0) + `<div class="ksec off" style="display:none" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
-  ${off ? `<div class="ksec off" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades open on the next trading day. You can still make your P&amp;L card."}</span></div>` : `<section class="ksec" ${delay(0)}><h3>Your trade</h3>
+${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" role="group" aria-label="What the card shows">${Object.entries(K.RANGES).map(([k, l]) => `<button data-rg="${k}" class="${cs.range === k ? "on" : ""}" aria-pressed="${cs.range === k}">${l}</button>`).join("")}</div><div class="kseg krs" role="group" aria-label="Which session">${[["", "All sessions"], ...(GB.SESSIONS || [])].map(([k, l]) => `<button data-sx="${k}" class="${(cs.session || "") === k ? "on" : ""}" aria-pressed="${(cs.session || "") === k}">${l}</button>`).join("")}</div><div class="acc"><span>Accounts<small>Shows on the card. Your P&amp;L is multiplied by it.</small></span><span class="kst" id="klCA"><button data-a="-" aria-label="Fewer accounts">−</button><b id="klCAn">1</b><button data-a="+" aria-label="More accounts">+</button></span></div></section>` + (``) + `<div hidden>${""}</div>`.slice(0,0) + `<div class="ksec off" style="display:none" ${delay(0)}><span style="font-size:40px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>${off === "Skip day" ? "Undo your skip day to log a trade." : "Trades and check-ins open on the next trading day."}</span></div>` : `
+  ${`<section class="ksec" ${delay(0)}><h3>Your trade</h3>
     <div class="rs" role="group" aria-label="Result">${[["win", "🟢", "Win"], ["loss", "🔴", "Loss"], ["be", "⚪", "Break-even"]].map(([k, i, l]) => `<button class="${k} ${d.result === k ? "on" : ""}" data-r="${k}" aria-pressed="${d.result === k}"><i>${i}</i>${l}</button>`).join("")}</div>
     <label class="fl">Trade<input class="in" id="klT" maxlength="40" placeholder="NQ long" value="${esc(d.title)}" autocomplete="off"></label>
     <div class="two"><label class="fl">P&amp;L<input class="in big" id="klP" maxlength="20" inputmode="decimal" placeholder="+450" value="${esc(d.pnl)}" autocomplete="off"></label><label class="fl">R:R<input class="in big" id="klR" maxlength="12" placeholder="2R" value="${esc(d.rr)}" autocomplete="off"></label></div>
     <div class="kseg" role="group" aria-label="Long or short">${[["long", "📈 Long"], ["short", "📉 Short"]].map(([k, l]) => `<button data-s="${k}" class="${d.side === k ? "on" : ""}" aria-pressed="${d.side === k}">${l}</button>`).join("")}</div>
+    <span class="lab">Session</span><div class="kseg kss" role="group" aria-label="Session">${(GB.SESSIONS || []).map(([k, l]) => `<button data-ss="${k}" class="${d.session === k ? "on" : ""}" aria-pressed="${d.session === k}">${l}</button>`).join("")}</div>
     <div class="acc"><span>Accounts<small>Copy trading? It multiplies your P&amp;L.</small></span><span class="kst"><button data-a="-" aria-label="Fewer accounts">−</button><b id="klA">${d.accounts}</b><button data-a="+" aria-label="More accounts">+</button></span></div>
     <span class="lab">Grade it</span><div class="gr" role="group" aria-label="Trade grade">${"ABCDF".split("").map((g) => `<button data-g="${g}" class="${d.grade === g ? "on" : ""}" aria-pressed="${d.grade === g}">${g}</button>`).join("")}</div>
     <span class="lab">How did you feel?</span><div class="md" role="group" aria-label="Mood">${Object.entries(GB.MOODS || {}).map(([k, [e, l]]) => `<button data-m="${k}" class="${d.mood === k ? "on" : ""}" aria-pressed="${d.mood === k}"><span>${e}</span>${l}</button>`).join("")}</div>
     <label class="shot" id="klS"><input type="file" accept="image/*" hidden id="klF"><span>📎 Add a chart screenshot <span style="opacity:.6">(optional)</span><br><small style="opacity:.6">It goes on the proof wall</small></span></label>
   </section>
-  <section class="ksec" ${delay(1)}><h3>Today's rules <span id="klRp"></span></h3><div class="kpb"><b id="klRb"></b></div><div class="krl" id="klRl"></div></section>`}`}
+  ${off ? `<div class="ksec off" ${delay(1)}><span style="font-size:30px">🌴</span><b>${off === "Skip day" ? "You're taking today off" : off === "Weekend" ? "It's the weekend" : esc(off)}</b><span>No rules today. Trades you log still count toward your P&amp;L, and skipping never hurts your streak.</span></div>` : `<section class="ksec" ${delay(1)}><h3>Today's rules <span id="klRp"></span></h3><div class="kpb"><b id="klRb"></b></div><div class="krl" id="klRl"></div></section>`}`}`}
   <section class="ksec cz" ${delay(2)}><h3>Customize your card</h3>
     <div class="pre" id="klPre">${K.PRESETS.map((p, i) => `<button data-i="${i}" aria-pressed="${p.n === st.n}" style="${prev(p)}">${p.n}</button>`).join("")}</div>
     <div class="wh">${["Glow 1", "Glow 2", "Glow 3", "Base"].map((l, i) => `<label><input type="color" data-c="${i}" value="${i < 3 ? st.c[i] : st.b}" aria-label="${l}">${l}</label>`).join("")}</div>
@@ -148,7 +149,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     const avatar = await K.load(me.avatar);
     let photo = await K.load(GB.keptBg() || me.cardBg || me.avatar), bg = K.background(st, photo), raf = 0, bgRaf = 0;
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
-      if (card) { const det = K.details(me, { range: cs.range, accounts: cs.accounts }); const n = el.querySelector("#klCAn"); if (n) n.textContent = det.accounts; return K.paint(cv, bg, st, det, avatar, 1, 1); }
+      if (card) { const det = K.details(me, { range: cs.range, accounts: cs.accounts, session: cs.session }); const n = el.querySelector("#klCAn"); if (n) n.textContent = det.accounts; return K.paint(cv, bg, st, det, avatar, 1, 1); }
       const one = parse(d.pnl, d.result), num = one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts);
       const det = K.details(me, { result: d.result, title: d.title || "Your trade", pnl: d.pnl, pnlNum: num, rr: d.rr || null, accounts: d.accounts });
       if (num == null) det.pnl = d.result === "be" ? "$0" : d.pnl || "+$0";
@@ -204,11 +205,11 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     }
     if (card) {
       el.querySelector(".krg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; cs.range = b.dataset.rg; el.querySelectorAll(".krg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); draw(); bump(); };
+      el.querySelector(".krs").onclick = (e) => { const b = e.target.closest("button[data-sx]"); if (!b) return; cs.session = b.dataset.sx || null; el.querySelectorAll(".krs button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); draw(); bump(); };
       el.querySelector("#klCA").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const cur = +el.querySelector("#klCAn").textContent || 1; cs.accounts = Math.max(1, Math.min(50, cur + (b.dataset.a === "+" ? 1 : -1))); draw(); };
-      el.querySelector("[data-k=save]").onclick = () => { K.setStyle(st); close(); setTimeout(() => GB.keptPop({ range: cs.range, accounts: cs.accounts, video: useVid }, me), 280); };
+      el.querySelector("[data-k=save]").onclick = () => { K.setStyle(st); close(); setTimeout(() => GB.keptPop({ range: cs.range, accounts: cs.accounts, session: cs.session, video: useVid }, me), 280); };
       return;
     }
-    if (off) return;
 
     // ---- your trade ----
     const set = (k, v) => { d[k] = v; saveDraft(); draw(); };
@@ -220,6 +221,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
     el.querySelector("#klP").oninput = (e) => set("pnl", e.target.value);
     el.querySelector("#klR").oninput = (e) => set("rr", e.target.value);
     el.querySelector(".rc .kseg").onclick = (e) => { const b = e.target.closest("button[data-s]"); if (!b) return; const v = d.side === b.dataset.s ? null : b.dataset.s; set("side", v); el.querySelectorAll(".rc .kseg button[data-s]").forEach((x) => { x.classList.toggle("on", x.dataset.s === v); x.setAttribute("aria-pressed", x.dataset.s === v); }); };
+    el.querySelector(".kss").onclick = (e) => { const b = e.target.closest("button[data-ss]"); if (!b) return; d.session = d.session === b.dataset.ss ? null : b.dataset.ss; try { d.session ? localStorage.setItem("kept_session", d.session) : localStorage.removeItem("kept_session"); } catch (x) {} el.querySelectorAll(".kss button").forEach((x) => { x.classList.toggle("on", x.dataset.ss === d.session); x.setAttribute("aria-pressed", x.dataset.ss === d.session); }); };
     el.querySelector(".kst").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; set("accounts", Math.max(1, Math.min(50, d.accounts + (b.dataset.a === "+" ? 1 : -1)))); el.querySelector("#klA").textContent = d.accounts; };
     el.querySelector(".gr").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const v = d.grade === b.dataset.g ? null : b.dataset.g; set("grade", v); el.querySelectorAll(".gr button").forEach((x) => x.classList.toggle("on", x.dataset.g === v)); };
     el.querySelector(".md").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const v = d.mood === b.dataset.m ? null : b.dataset.m; set("mood", v); el.querySelectorAll(".md button").forEach((x) => x.classList.toggle("on", x.dataset.m === v)); };
@@ -238,8 +240,8 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
       el.querySelector("#klRb").style.width = p + "%";
       rl.innerHTML = n ? me.rules.map((r, k) => `<button class="${me.today.done.includes(k) ? "y" : ""}" data-k="${k}" aria-pressed="${me.today.done.includes(k)}"><i>✓</i>${esc(r)}</button>`).join("") : `<p class="note" style="text-align:left">No rules yet. Add them in your profile.</p>`;
     };
-    drawRules();
-    rl.onclick = (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; GB.toggleRule(+b.dataset.k); drawRules(); };
+    if (rl) drawRules();
+    if (rl) rl.onclick = (e) => { const b = e.target.closest("button[data-k]"); if (!b) return; GB.toggleRule(+b.dataset.k); drawRules(); };
 
     // ---- lock it in ----
     const go = el.querySelector("[data-k=go]"), err = el.querySelector("#klE");
@@ -248,7 +250,7 @@ ${card ? `<section class="ksec" ${delay(1)}><h3>Card</h3><div class="kseg krg" r
       if (!title) { err.textContent = "Add a short title, like NQ long."; el.querySelector("#klT").focus(); return; }
       err.textContent = ""; go.disabled = true; go.textContent = "Posting…"; K.setStyle(st);
       try {
-        await GB.logTrade(d.result, title, d.pnl.trim(), d.img, d.grade, d.mood, { side: d.side, rr: d.rr.trim(), accounts: d.accounts });
+        await GB.logTrade(d.result, title, d.pnl.trim(), d.img, d.grade, d.mood, { side: d.side, session: d.session, rr: d.rr.trim(), accounts: d.accounts });
         try { sessionStorage.removeItem("kept_log_draft"); } catch (e) {}
         close();
       } catch (e) { err.textContent = e.message || "Couldn't post it. Try again."; go.disabled = false; go.textContent = "Lock it in"; }

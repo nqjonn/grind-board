@@ -207,14 +207,15 @@
     const S = GB.state(), handle = "@" + String(m.name || "").replace(/^@/, "").toLowerCase().replace(/\s+/g, "");
     const range = t && (t.range || (t.summary ? "round" : null));
     if (range) {
-      const from = range === "round" ? 0 : startOf(range), list = (m.trades || []).filter((x) => range === "round" || (x.at || 0) >= from);
+      const from = range === "round" ? 0 : startOf(range), ses = t.session || null, list = (m.trades || []).filter((x) => (range === "round" || (x.at || 0) >= from) && (!ses || x.session === ses));
+      const sesL = ses ? ({ asia: "Asia", london: "London", ny: "New York" }[ses] || "") : "";
       const accs = list.map((x) => x.accounts || 1), common = accs.length ? accs.sort((a, b) => accs.filter((v) => v === b).length - accs.filter((v) => v === a).length)[0] : m.accounts || 1;
       const acc = t.accounts || common, v = Math.round(t.accounts ? list.reduce((a, x) => a + (one(x) || 0), 0) * acc : list.reduce((a, x) => a + (x.pnlNum || 0), 0));
       const w = list.filter((x) => x.result === "win").length, l = list.filter((x) => x.result === "loss").length, best = list.reduce((b, x) => Math.max(b, x.pnlNum || 0), 0);
       const now = new Date(), wk = new Date(startOf("week"));
       const top = range === "day" ? now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : range === "week" ? `${fmtD(wk)} – ${fmtD(new Date(wk.getTime() + 6 * 864e5))}` : range === "month" ? now.toLocaleDateString("en-US", { month: "long", year: "numeric" }) : `Round ${S.round.number} · Day ${S.round.day}`;
-      const title = range === "day" ? "Today's P&L" : range === "week" ? "This week's P&L" : range === "month" ? now.toLocaleDateString("en-US", { month: "long" }) + " P&L" : "P&L this round";
-      return { result: v < 0 ? "loss" : "win", num: v, pnl: GB.money(v), title, top, badge: `${w}W · ${l}L`, handle, accounts: acc, range,
+      const P = sesL ? sesL + " P&L" : "P&L", title = range === "day" ? `Today's ${P}` : range === "week" ? `This week's ${P}` : range === "month" ? now.toLocaleDateString("en-US", { month: "long" }) + " " + P : `${P} this round`;
+      return { result: v < 0 ? "loss" : "win", num: v, pnl: GB.money(v), title, top: sesL ? `${top} · ${sesL}` : top, session: ses, badge: `${w}W · ${l}L`, handle, accounts: acc, range,
         stats: [[(w + l ? Math.round((w / (w + l)) * 100) : 0) + "%", "Win rate"], [String(list.length), list.length === 1 ? "Trade" : "Trades"], [best > 0 ? GB.money(best) : "—", "Best trade"]] };
     }
     const num = t.pnlNum, res = t.result || "win";
@@ -341,7 +342,7 @@
       if (sb) { storyPreview(el, sb.dataset.sty, so); return; }
       const k = e.target.closest("[data-k]")?.dataset.k; if (!k) { if (e.target.classList.contains("bk")) close(); return; }
       if (k === "done" || k === "back" && !(t.summary || t.range)) return close();
-      if (k === "more" || (k === "back" && (t.summary || t.range))) { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts }) : GB.showPnlCard && GB.showPnlCard(m); }
+      if (k === "more" || (k === "back" && (t.summary || t.range))) { close(); return GB.openLog ? GB.openLog({ card: true, range: t.range, accounts: t.accounts, session: t.session }) : GB.showPnlCard && GB.showPnlCard(m); }
       if (k === "save" && vid && GB._vid.pickMime()) { const b = e.target.closest("button"); b.disabled = true; try { const blob = await recordCard(st, d, avatar, vid, (p) => (b.textContent = `Recording… ${Math.round(p * 100)}%`)); b.textContent = "Opening…"; if (blob) await GB._vid.saveBlob(blob, `kept-${(d.title || "pnl").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${blob.type.includes("mp4") ? "mp4" : "webm"}`); } catch (err) { GB.toast("Couldn't save the video. Try again.", true); } finally { b.disabled = false; b.textContent = "Save video"; } return; }
       if (k === "save") { const b = e.target.closest("button"); b.textContent = "Opening…"; try { await GB.saveImage(hiCard(so()).toDataURL("image/png"), `kept-${(d.title || "trade").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`); } finally { b.textContent = "Save card"; } }
     });

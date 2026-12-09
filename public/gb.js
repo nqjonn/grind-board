@@ -250,12 +250,13 @@
     render(S); clearTimeout(saveT); saving(1);
     saveT = setTimeout(async () => { if (GB.demo) return saving(0); try { const r = await api("rules", { rules: me.rules }); me.today.done = r.done; saving(0); render(S); } catch (e) { saving(2); GB.toast(e.message, true); } }, 500);
   }
+  GB.SESSIONS = [["asia", "🌏 Asia"], ["london", "💂 London"], ["ny", "🗽 New York"]];
   GB.logTrade = async (result, title, pnl, img, grade, mood, extra = {}) => {
     const me = GB.me();
     const num = (() => { const s = String(pnl || "").replace(/,/g, ""); if (/\dR\b/i.test(s) && !s.includes("$")) return null; const m = s.match(/([+-])?\s*\$?\s*(\d+(?:\.\d+)?)\s*(k)?/i); if (!m) return null; let v = parseFloat(m[2]) * (m[3] ? 1000 : 1); if (m[1] === "-" || (result === "loss" && m[1] !== "+")) v = -Math.abs(v); return v; })();
     const acc = Math.max(1, extra.accounts || 1); me.accounts = acc;
-    let t = { id: "t" + Date.now(), day: S.round.day, result, title, pnl, pnlOne: num, accounts: acc, pnlNum: num == null ? null : num * (me.pnlShow === "one" ? 1 : acc), at: Date.now(), grade: grade || null, mood: mood || null, side: extra.side || null, rr: extra.rr || null };
-    if (!GB.demo) { const r = await api("trade", { result, title, pnl, image: img || undefined, grade: grade || undefined, mood: mood || undefined, side: extra.side || undefined, rr: extra.rr || undefined, accounts: acc }); t = r.trade; t.day = S.round.day; if (r.proof) S.proofs.unshift(r.proof); }
+    let t = { id: "t" + Date.now(), day: S.round.day, result, title, pnl, pnlOne: num, accounts: acc, pnlNum: num == null ? null : num * (me.pnlShow === "one" ? 1 : acc), at: Date.now(), grade: grade || null, mood: mood || null, side: extra.side || null, session: extra.session || null, rr: extra.rr || null };
+    if (!GB.demo) { const r = await api("trade", { result, title, pnl, image: img || undefined, grade: grade || undefined, mood: mood || undefined, side: extra.side || undefined, session: extra.session || undefined, rr: extra.rr || undefined, accounts: acc }); t = r.trade; t.day = S.round.day; if (r.proof) S.proofs.unshift(r.proof); }
     else if (img) S.proofs.unshift({ id: "u" + Date.now(), userId: me.id, caption: title + (pnl ? " " + pnl : ""), url: img, at: Date.now() });
     me.trades.push(t); const r = (me.record ||= { w: 0, l: 0, be: 0 }); result === "win" ? r.w++ : result === "loss" ? r.l++ : r.be++;
     Object.assign(me.today, { result, title, pnl });
@@ -268,7 +269,7 @@
   GB.editTrade = (id, given, after) => {
     const me = GB.me(), inRound = me && me.trades.find((x) => String(x.id) === String(id)), t = inRound || given; if (!me || !t) return;
     const past = !!(t.date ? t.date !== (GB._today || t.date) : t.day !== S.round.day);
-    const d = { result: t.result, title: t.title || "", pnl: t.pnl || "", rr: t.rr || "", side: t.side, grade: t.grade, mood: t.mood, accounts: t.accounts || 1 };
+    const d = { result: t.result, title: t.title || "", pnl: t.pnl || "", rr: t.rr || "", side: t.side, session: t.session || null, grade: t.grade, mood: t.mood, accounts: t.accounts || 1 };
     let img = null, removeImg = false;
     const shot = () => (img || (!removeImg && t.img));
     const draw = () => {
@@ -277,6 +278,7 @@
         <input class="gb-in" id="etTitle" maxlength="40" placeholder="Title, like NQ long" value="${esc(d.title)}">
         <div class="gb-seg" role="group" aria-label="Result">${["win", "loss", "be"].map((r) => `<button class="gb-sg ${d.result === r ? "on " + r : ""}" data-e="res" data-v="${r}">${{ win: "🟢 Win", loss: "🔴 Loss", be: "⚪ Break-even" }[r]}</button>`).join("")}</div>
         <div class="gb-side" role="group" aria-label="Long or short">${[["long", "📈 Long"], ["short", "📉 Short"]].map(([k, l]) => `<button class="${d.side === k ? "on " + k : ""}" data-e="side" data-v="${k}" aria-pressed="${d.side === k}">${l}</button>`).join("")}</div>
+        <div class="gb-side" role="group" aria-label="Session" style="grid-template-columns:repeat(3,minmax(0,1fr))">${GB.SESSIONS.map(([k, l]) => `<button class="${d.session === k ? "on long" : ""}" data-e="session" data-v="${k}" aria-pressed="${d.session === k}">${l}</button>`).join("")}</div>
         <div class="gb-two"><input class="gb-in" id="etPnl" maxlength="20" placeholder="P&L, like +450" value="${esc(d.pnl)}"><input class="gb-in" id="etRr" maxlength="12" placeholder="R:R, like 2R or 1:3" value="${esc(d.rr)}"></div>
         <div class="gb-acc"><span>Accounts <small>copy trading? it multiplies your P&L</small></span><div class="gb-step"><button data-e="accm" aria-label="Fewer accounts">−</button><b>${d.accounts}</b><button data-e="accp" aria-label="More accounts">+</button></div></div>
         <div class="gb-gm"><span class="gb-mut gb-sm">Grade it</span><div class="gb-grade" role="group" aria-label="Trade grade">${"ABCDF".split("").map((g) => `<button class="${d.grade === g ? "on g" + g : ""}" data-e="grade" data-v="${g}" aria-pressed="${d.grade === g}">${g}</button>`).join("")}</div></div>
@@ -295,13 +297,13 @@
         if (!d.title.trim()) return (err.textContent = "Add a short title, like NQ long.");
         b.disabled = true; b.textContent = "Saving…";
         try {
-          const body = { id: t.id, result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim(), side: d.side || "", grade: d.grade || "", mood: d.mood || "", accounts: d.accounts, image: img || undefined, removeImage: removeImg || undefined };
+          const body = { id: t.id, result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim(), side: d.side || "", session: d.session || "", grade: d.grade || "", mood: d.mood || "", accounts: d.accounts, image: img || undefined, removeImage: removeImg || undefined };
           if (!GB.demo) {
             const r = await api("trade/edit", body); Object.assign(t, r.trade, { day: t.day, img: r.trade.img ? "uploads/" + r.trade.img : null });
             if (r.proof) { const i = S.proofs.findIndex((p) => p.id === r.proof.id); i >= 0 ? (S.proofs[i] = r.proof) : S.proofs.unshift(r.proof); }
           } else {
             const num = parseFloat(String(d.pnl).replace(/[^0-9.]/g, "")); const one = isNaN(num) ? null : d.result === "loss" ? -num : num;
-            Object.assign(t, { result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim() || null, side: d.side, grade: d.grade, mood: d.mood, accounts: d.accounts, pnlOne: one, pnlNum: one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts), img: shot() || null });
+            Object.assign(t, { result: d.result, title: d.title.trim(), pnl: d.pnl.trim(), rr: d.rr.trim() || null, side: d.side, session: d.session, grade: d.grade, mood: d.mood, accounts: d.accounts, pnlOne: one, pnlNum: one == null ? null : one * (me.pnlShow === "one" ? 1 : d.accounts), img: shot() || null });
           }
           me.record = { w: me.trades.filter((x) => x.result === "win").length, l: me.trades.filter((x) => x.result === "loss").length, be: me.trades.filter((x) => x.result === "be").length };
           if (t.day === S.round.day) Object.assign(me.today, { result: t.result, title: t.title, pnl: t.pnl });
